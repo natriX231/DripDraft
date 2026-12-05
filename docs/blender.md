@@ -5,6 +5,8 @@ The 3D view loads one model per garment from `public/models/<product>-<model>.gl
 ## How the models are set up
 
 - **Units and axes.** The garment fits in a box from −1 to 1. In glTF the height is Y; Blender shows it as Z after import. The front of the garment faces +Z in glTF, which is −Y in Blender.
+- **Open where clothes are open.** Front and back surfaces meet along the closed seams (shoulders, sides, sleeve seams) and stay apart at the neck, hem, cuffs, armholes, the face opening of a hood and the collar of a shoe, so you can see inside. The app draws the inside darker.
+- **Baked shading.** The `COLOR_0` vertex colour holds ambient occlusion (armpits, corners, fold valleys); the app multiplies it into the lighting. Blender imports it as a colour attribute. If you change the shape a lot, you can delete the attribute and the app treats the model as unshaded.
 - **Two materials.** `Front` and `Back`. The app paints the front surface with the front 2D view and the back surface with the back view (for sneakers, the outer and inner side). Keep these material names.
 - **UVs are planar projections, not an unwrap.** That is what lets a design drawn in 2D land in the same spot in 3D:
   - front: `u = (x + 1) / 2`, `v = (z + 1) / 2`

@@ -2,11 +2,15 @@
 """
 Builds optimized 3D garment models (GLB) from the app's 2D outlines.
 
-Each model is two surfaces, "Front" and "Back", joined along the outline. Their UVs are planar
-projections that match the editor's 2D views exactly (front: u = x / 1000, back: u = 1 - x / 1000),
-so every design drawn in 2D lands in the same place on the model. The silhouette is the 2D
-outline; the volume comes from round cross-sections sized by the local half-width of the
-shape, and procedural folds are displaced along the depth axis only, so the 2D look is kept.
+Each model is two surfaces, "Front" and "Back" (for sneakers: outer and inner side), joined along
+the closed seams of the outline and left open where real clothes are open: neck, hem, cuffs,
+armholes, the face opening of a hood and the collar of a shoe. Their UVs are planar projections
+that match the editor's 2D views exactly (front: u = x / 1000, back: u = 1 - x / 1000), so every
+design drawn in 2D lands in the same place on the model. The silhouette is the 2D outline; the
+volume comes from round cross-sections sized by the local half-width of the shape (the distance
+field is extended through the openings, so the garment stays a tube there instead of closing),
+and procedural folds are displaced along the depth axis only, so the 2D look is kept. Ambient
+occlusion (armpits, corners, fold valleys) is baked into the COLOR_0 vertex attribute.
 
 The mesh is adaptive: dense near the edges where the surface curves, sparse in flat areas,
 a few thousand triangles per model.
@@ -101,12 +105,12 @@ def flatten(d: str, seg: int = 14) -> list[np.ndarray]:
     return [np.array(p) for p in polys if len(p) > 2]
 
 
-def rasterize(paths: list[str]) -> np.ndarray:
+def rasterize(paths: list[str] = (), polys: list = ()) -> np.ndarray:
     img = Image.new("L", (RES, RES), 0)
     draw = ImageDraw.Draw(img)
-    for d in paths:
-        for poly in flatten(d):
-            draw.polygon([(x * K, y * K) for x, y in poly], fill=255)
+    shapes = [poly for d in paths for poly in flatten(d)] + [np.asarray(p, float) for p in polys]
+    for poly in shapes:
+        draw.polygon([(x * K, y * K) for x, y in poly], fill=255)
     return np.asarray(img) > 127
 
 
@@ -318,41 +322,79 @@ def folds(kind: str, p: np.ndarray) -> np.ndarray:
     return f
 
 
-def build(name: str, sides: dict[str, list[str]], prof: Profile) -> dict:
-    paths = [d for ds in sides.values() for d in ds]
-    field_ = Field(rasterize(paths))
-    bnd = boundary_points(field_, prof.rmin)
-    inner = interior_points(field_, bnd, prof.rmin, prof.rmax, seed=zlib.crc32(name.encode()))
+def dedupe(points: np.ndarray, radius: float) -> np.ndarray:
+    """Drops points closer than `radius` to an earlier one (merges the shared seams of two outlines)."""
+    cell = radius
+    grid: dict[tuple[int, int], list[np.ndarray]] = {}
+    keep = []
+    for p in points:
+        cx, cy = int(p[0] // cell), int(p[1] // cell)
+        near = any(
+            (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < radius * radius
+            for gx in (cx - 1, cx, cx + 1)
+            for gy in (cy - 1, cy, cy + 1)
+            for q in grid.get((gx, gy), ())
+        )
+        if not near:
+            grid.setdefault((cx, cy), []).append(p)
+            keep.append(p)
+    return np.array(keep)
+
+
+def inside(field_: Field, pts: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
+    ok = field_.d((a + b + c) / 3) > 0.5
+    for u, v in ((a, b), (b, c), (c, a)):
+        ok &= field_.d((u + v) / 2) > -1.5
+    return ok
+
+
+def build(name: str, sides: dict[str, list[str]], prof: Profile, opening: dict) -> dict:
+    front_paths, back_paths = list(sides.values())
+    holes = opening.get("holes", [])
+    m_front = rasterize(front_paths) & ~rasterize(holes) if holes else rasterize(front_paths)
+    m_back = rasterize(back_paths)
+    m_union = m_front | m_back
+    # The shape field is extended through the openings, so the cloth stays a tube there.
+    m_tube = m_union | rasterize(polys=opening.get("ext", []))
+    f_front, f_back, f_union, f_tube = Field(m_front), Field(m_back), Field(m_union), Field(m_tube)
+
+    bnd = dedupe(np.concatenate([boundary_points(f_front, prof.rmin), boundary_points(f_back, prof.rmin)]), 3.5)
+    inner = interior_points(f_union, bnd, prof.rmin, prof.rmax, seed=zlib.crc32(name.encode()))
     pts = np.concatenate([bnd, inner])
     nb = len(bnd)
-    tri = triangulate(field_, pts)
-    used = np.unique(tri)
+    tri = Delaunay(pts).simplices
+    tri_front = tri[inside(f_front, pts, tri)]
+    tri_back = tri[inside(f_back, pts, tri)]
+    used = np.unique(np.concatenate([tri_front, tri_back]))
     remap = -np.ones(len(pts), int)
     remap[used] = np.arange(len(used))
-    pts, tri = pts[used], remap[tri]
-    is_edge = np.zeros(len(pts), bool)
-    edge_ids = remap[:nb]
-    is_edge[edge_ids[edge_ids >= 0]] = True
+    on_boundary = np.zeros(len(pts), bool)
+    on_boundary[:nb] = True
+    pts, on_boundary = pts[used], on_boundary[used]
+    tri_front, tri_back = remap[tri_front], remap[tri_back]
     n = len(pts)
-    adj = adjacency(n, tri)
+    adj = adjacency(n, np.concatenate([tri_front, tri_back]))
     deg = np.asarray(adj.sum(1)).ravel()
 
-    dd = np.where(is_edge, 0.0, np.maximum(field_.d(pts), 0.0))
-    # local radius: climb the distance field to its ridge
+    d_tube = f_tube.d(pts)
+    seam = on_boundary & (d_tube < 1.5)  # closed seams: front and back meet here
+    dd = np.where(seam, 0.0, np.maximum(d_tube, 0.0))
+
+    # local radius: climb the (extended) distance field to its ridge, then smooth
     q = pts.copy()
-    dq = np.maximum(field_.d(q), 0)
+    dq = np.maximum(f_tube.d(q), 0)
     active = np.ones(n, bool)
-    for _ in range(220):
-        g = field_.grad(q[active])
-        cand = q[active] + g * 3
-        dc = field_.d(cand)
-        better = dc > dq[active] + 0.05
+    for _ in range(240):
         idx = np.flatnonzero(active)
+        if not len(idx):
+            break
+        cand = q[idx] + f_tube.grad(q[idx]) * 3
+        dc = f_tube.d(cand)
+        better = dc > dq[idx] + 0.05
         q[idx[better]] = cand[better]
         dq[idx[better]] = dc[better]
         active[idx[~better]] = False
-        if not active.any():
-            break
     rad = np.maximum(dq, 4.0)
     for _ in range(60):
         rad = (2 * rad + adj @ rad) / (2 + deg)
@@ -370,26 +412,42 @@ def build(name: str, sides: dict[str, list[str]], prof: Profile) -> dict:
     if prof.width:
         lo, x0, x1 = prof.width
         h *= lo + (1 - lo) * smoothstep(x0, x1, pts[:, 0])
+    if prof.extra.get("collar_taper") and opening.get("ext"):
+        # shoes: the upper curves inwards towards the collar, so the opening is narrower than the shoe
+        m_ext = rasterize(polys=opening["ext"]) & ~m_union
+        d_ext = Field(~m_ext)._sample(ndimage.distance_transform_edt(~m_ext) / K, pts)
+        taper = prof.extra["collar_taper"]
+        h *= taper + (1 - taper) * smoothstep(0, 150, d_ext)
 
-    # relax interior heights to remove creases along the ridge lines; edges stay round
-    wgt = smoothstep(0.25, 0.7, dd / rad) * (~is_edge)
+    wgt = smoothstep(0.25, 0.7, dd / rad) * (~on_boundary)
     for _ in range(18):
         avg = (adj @ h) / np.maximum(deg, 1)
         h = h + (avg - h) * 0.8 * wgt
     h = h + folds(prof.folds, pts) * smoothstep(3, 30, dd)
-    h[is_edge] = 0.0
+    h[seam] = 0.0
     h = np.maximum(h, 0)
 
-    lateral = -field_.grad(pts)
-    prims = []
-    normals = []
-    for back in (False, True):
+    # baked ambient occlusion: concave corners of the outline (armpits, neck) and fold valleys
+    du = np.clip(f_union.sdf, 0, None)
+    corner_map = np.clip((ndimage.gaussian_filter(du, 24 * K) - du) / 14, 0, 1) * (f_union.sdf > 0)
+    corner = f_union._sample(corner_map, pts)
+    # fold valleys relative to a heavily smoothed surface (ignores sampling noise)
+    smooth_h = h.copy()
+    for _ in range(30):
+        smooth_h = (smooth_h + adj @ smooth_h) / (1 + deg)
+    valley = smooth_h - h
+    ao = {
+        False: np.clip(1 - 0.26 * corner - 0.24 * smoothstep(2, 8, valley), 0.65, 1),
+        True: np.clip(1 - 0.26 * corner - 0.24 * smoothstep(2, 8, -valley), 0.65, 1),
+    }
+
+    lateral = -f_tube.grad(pts)
+    surf = {}
+    for back, faces in ((False, tri_front), (True, tri_back)):
         pos = np.stack([(pts[:, 0] - 500) / 500, (500 - pts[:, 1]) / 500, (-h if back else h) / 500], 1)
-        faces = tri[:, [0, 2, 1]] if back else tri
-        # orient so that front faces point to +z
         a, b, c = pos[faces[:, 0]], pos[faces[:, 1]], pos[faces[:, 2]]
         fn = np.cross(b - a, c - a)
-        flip = (fn[:, 2] < 0) if not back else (fn[:, 2] > 0)
+        flip = fn[:, 2] > 0 if back else fn[:, 2] < 0
         faces = faces.copy()
         faces[flip] = faces[flip][:, [0, 2, 1]]
         a, b, c = pos[faces[:, 0]], pos[faces[:, 1]], pos[faces[:, 2]]
@@ -398,20 +456,31 @@ def build(name: str, sides: dict[str, list[str]], prof: Profile) -> dict:
         for j in range(3):
             np.add.at(nor, faces[:, j], fn)
         nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-12)
+        surf[back] = (pos, faces, nor)
+    # along closed seams both surfaces share one outward normal
+    joint = surf[False][2][seam] + surf[True][2][seam]
+    joint += np.stack([lateral[seam, 0], -lateral[seam, 1], np.zeros(seam.sum())], 1) * 0.5
+    joint /= np.maximum(np.linalg.norm(joint, axis=1, keepdims=True), 1e-12)
+    prims = []
+    for back in (False, True):
+        pos, faces, nor = surf[back]
+        nor[seam] = joint
+        keep = np.unique(faces)
+        local = -np.ones(n, int)
+        local[keep] = np.arange(len(keep))
         # glTF convention: v points down the image, so v = y / 1000
         uv = np.stack([(S - pts[:, 0]) / S if back else pts[:, 0] / S, pts[:, 1] / S], 1)
-        prims.append({"name": "Back" if back else "Front", "pos": pos, "uv": uv, "idx": faces})
-        normals.append(nor)
-    # seam: both surfaces share one outward normal along the outline
-    seam = normals[0][is_edge] + normals[1][is_edge]
-    lat3 = np.stack([lateral[is_edge, 0], -lateral[is_edge, 1], np.zeros(is_edge.sum())], 1)
-    seam = seam + lat3 * 0.5
-    seam /= np.maximum(np.linalg.norm(seam, axis=1, keepdims=True), 1e-12)
-    for nor in normals:
-        nor[is_edge] = seam
-    for p, nor in zip(prims, normals):
-        p["nor"] = nor
-    return {"prims": prims, "verts": n, "tris": len(tri) * 2}
+        prims.append(
+            {
+                "name": "Back" if back else "Front",
+                "pos": pos[keep],
+                "nor": nor[keep],
+                "uv": uv[keep],
+                "ao": np.repeat(ao[back][keep, None], 3, 1),
+                "idx": local[faces],
+            }
+        )
+    return {"prims": prims, "verts": sum(len(p["pos"]) for p in prims), "tris": len(tri_front) + len(tri_back)}
 
 
 # ---------------------------------------------------------------- GLB
@@ -444,6 +513,7 @@ def write_glb(path: Path, name: str, prims: list[dict]) -> int:
                     "POSITION": add(p["pos"].astype(np.float32), 34962, 5126, "VEC3", True),
                     "NORMAL": add(p["nor"].astype(np.float32), 34962, 5126, "VEC3"),
                     "TEXCOORD_0": add(p["uv"].astype(np.float32), 34962, 5126, "VEC2"),
+                    "COLOR_0": add(p["ao"].astype(np.float32), 34962, 5126, "VEC3"),
                 },
                 "indices": add(p["idx"].astype(np.uint16).reshape(-1), 34963, 5123, "SCALAR"),
                 "material": i,
@@ -491,6 +561,7 @@ SNEAKER = dict(
     width=(0.8, 160, 520),
     rmin=7.0,
     rmax=20.0,
+    extra={"collar_taper": 0.55},
 )
 
 PROFILES = {
@@ -507,12 +578,81 @@ PROFILES = {
 }
 
 
+
+
+def qcurve(p0, c, p1, n: int = 12, dy: float = 0.0) -> list[tuple[float, float]]:
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        x = (1 - t) ** 2 * p0[0] + 2 * t * (1 - t) * c[0] + t * t * p1[0]
+        y = (1 - t) ** 2 * p0[1] + 2 * t * (1 - t) * c[1] + t * t * p1[1]
+        out.append((x, y + dy))
+    return out
+
+
+def cuff(a, b, outward, length: float = 240, overlap: float = 4) -> list[tuple[float, float]]:
+    """A strip that continues a sleeve past its cuff edge a-b."""
+    a, b, d = np.array(a, float), np.array(b, float), np.array(outward, float)
+    d /= np.linalg.norm(d)
+    return [tuple(a - overlap * d), tuple(b - overlap * d), tuple(b + length * d), tuple(a + length * d)]
+
+
+def mirror(poly) -> list[tuple[float, float]]:
+    return [(S - x, y) for x, y in poly]
+
+
+def up(x0: float, x1: float, y: float) -> list[tuple[float, float]]:
+    return [(x0, y), (x1, y), (x1, -200), (x0, -200)]
+
+
+def down(x0: float, x1: float, y: float) -> list[tuple[float, float]]:
+    return [(x0, y), (x1, y), (x1, 1200), (x0, 1200)]
+
+
+def both_cuffs(a, b, outward, **kw):
+    left = cuff(a, b, outward, **kw)
+    return [left, mirror(left)]
+
+
+TANK_ARM = [(x + 3, y) for x, y in qcurve((320, 160), (310, 300), (240, 380))] + [(40, 384), (40, 150), (323, 150)]
+HOOD_FACE = "M402 262 Q405 158 500 150 Q595 158 598 262 Q500 300 402 262 Z"
+
+# Where each garment is open. "ext" polygons extend the shape through an opening;
+# "holes" are cut out of the front surface only.
+OPENINGS = {
+    "tee-classic": {"ext": [down(248, 752, 830), up(380, 620, 200), *both_cuffs((95, 335), (180, 430), (-0.746, 0.668))]},
+    "tee-oversize": {
+        "ext": [down(218, 782, 850), up(385, 615, 195), *both_cuffs((65, 390), (160, 470), (-0.645, 0.766))]
+    },
+    "tee-long": {"ext": [down(248, 752, 830), up(380, 620, 200), *both_cuffs((75, 790), (150, 805), (-0.196, 0.98))]},
+    "tee-tank": {"ext": [down(248, 752, 830), up(395, 605, 200), TANK_ARM, mirror(TANK_ARM)]},
+    "hoodie-hoodie": {
+        "ext": [down(262, 738, 790), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))],
+        "holes": [HOOD_FACE],
+    },
+    "hoodie-zip": {
+        "ext": [down(262, 738, 790), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))],
+        "holes": [HOOD_FACE],
+    },
+    "hoodie-sweat": {"ext": [down(262, 738, 790), up(380, 620, 230), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))]},
+    "sneaker-low": {"ext": [qcurve((175, 350), (300, 392), (430, 372), dy=5) + [(508, 352), (508, -200), (175, -200)]]},
+    "sneaker-high": {"ext": [qcurve((178, 200), (320, 222), (452, 205), dy=5) + [(445, 210), (445, -200), (178, -200)]]},
+    "sneaker-slip": {
+        "ext": [
+            qcurve((175, 380), (320, 420), (470, 400), dy=5)
+            + qcurve((470, 400), (560, 395), (640, 430), dy=5)[1:]
+            + [(640, -200), (175, -200)]
+        ]
+    },
+}
+
+
 def main() -> None:
     outlines = json.loads(OUTLINES.read_text())
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     print(f"{'model':16} {'verts':>6} {'tris':>6} {'size':>8}")
     for name, info in outlines.items():
-        model = build(name, info["sides"], PROFILES[name])
+        model = build(name, info["sides"], PROFILES[name], OPENINGS[name])
         size = write_glb(OUT_DIR / f"{name}.glb", name, model["prims"])
         print(f"{name:16} {model['verts']:6d} {model['tris']:6d} {size / 1024:7.0f}K")
 
