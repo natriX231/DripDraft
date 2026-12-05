@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DripDraft</title>
+    <meta
+      name="description"
+      content="DripDraft: a browser-based clothing and sneaker customizer with a 2D editor and a 3D preview."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="css/style.css" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=Rubik:wght@400;500;700&family=Russo+One&family=Caveat:wght@700&family=Pacifico&family=Press+Start+2P&family=Rubik+Mono+One&display=swap"
+    />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand"><span class="logo">DripDraft</span><span class="tag" data-i18n="app.tag">prototype</span></div>
+      <div class="views">
+        <div class="seg" id="prods" role="group" data-i18n-aria="aria.item">
+          <button data-p="tee" data-i18n="prod.tee">T-shirt</button
+          ><button data-p="hoodie" data-i18n="prod.hoodie">Hoodie</button
+          ><button data-p="sneaker" data-i18n="prod.sneaker">Sneaker</button
+          ><button data-p="photo" data-i18n="prod.photo">My photo</button>
+        </div>
+        <div class="seg" id="sides" role="group" data-i18n-aria="aria.side">
+          <button data-i="0"></button><button data-i="1"></button>
+        </div>
+      </div>
+      <div class="sp"></div>
+      <div class="acts">
+        <div class="seg lang" id="lang" role="group" data-i18n-aria="aria.lang">
+          <button data-l="en">EN</button><button data-l="ru">RU</button>
+        </div>
+        <button class="ib" id="undo" data-i18n-title="act.undo">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+          </svg>
+        </button>
+        <button class="ib" id="redo" data-i18n-title="act.redo">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m15 14 5-5-5-5" />
+            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+          </svg>
+        </button>
+        <button class="ib" id="clear" data-i18n-title="act.clear">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+        </button>
+        <button class="btn" id="exp" data-i18n="act.export">Export</button>
+        <button class="btn acc" id="real" data-i18n="act.real">Get it made</button>
+      </div>
+    </header>
+
+    <main class="app">
+      <nav class="tools" id="tools" data-i18n-aria="aria.tools"></nav>
+      <section class="stage" id="stage" data-i18n-aria="aria.stage">
+        <canvas id="cv" data-i18n-aria="aria.canvas"></canvas>
+        <canvas id="gl" hidden data-i18n-aria="aria.canvas3d"></canvas>
+        <div class="seg mode" id="mode" role="group" data-i18n-aria="aria.mode">
+          <button data-m="2d">2D</button><button data-m="3d">3D</button>
+        </div>
+        <div class="seg presets" id="presets" role="group" data-i18n-aria="aria.presets" hidden>
+          <button></button><button></button><button></button>
+        </div>
+        <p class="hint" id="hint"></p>
+        <div class="phe" id="phEmpty" hidden>
+          <div>
+            <h2 data-i18n="photo.title">Customize your own item</h2>
+            <p class="note" data-i18n="photo.note"></p>
+            <label class="btn acc label-btn" for="phFile" data-i18n="photo.upload">Upload a photo</label>
+            <p class="note" data-i18n="photo.drop">or drop a file here</p>
+          </div>
+        </div>
+        <div class="drop" id="drop" hidden data-i18n="drop.overlay">Drop the file to add the image</div>
+      </section>
+      <aside class="panel" id="panel">
+        <section id="secItem">
+          <h3 data-i18n="panel.model">Model</h3>
+          <div class="chips" id="types"></div>
+          <h3 class="sub"><span data-i18n="panel.size">Size</span> <output id="sizeTxt"></output></h3>
+          <div class="chips sizes" id="sizes"></div>
+        </section>
+        <section id="secPhoto">
+          <h3 data-i18n="photo.section">Item photo</h3>
+          <div class="row">
+            <label class="btn ghost label-btn" for="phFile" data-i18n="photo.another">Upload another photo</label>
+          </div>
+          <label class="chk" style="margin-top: 6px"
+            ><input type="checkbox" id="phCut" /> <span data-i18n="photo.cut">Remove background</span></label
+          >
+          <div id="tolBox">
+            <h3 class="sub"><span data-i18n="photo.strength">Cut strength</span> <output id="tolOut"></output></h3>
+            <input type="range" id="tol" min="5" max="120" data-i18n-aria="photo.strength" />
+          </div>
+          <label class="chk"
+            ><input type="checkbox" id="phShade" /> <span data-i18n="photo.folds">Folds over the design</span></label
+          >
+          <p class="note" data-i18n="photo.tip"></p>
+        </section>
+        <section id="secBrush">
+          <h3 data-i18n="panel.brush">Brush</h3>
+          <div class="brs" id="brs"></div>
+        </section>
+        <section id="secColor">
+          <h3 data-i18n="panel.color">Color</h3>
+          <div class="sw" id="sw"></div>
+        </section>
+        <section id="secSize">
+          <h3><span data-i18n="panel.thickness">Thickness</span> <output id="sizeOut"></output></h3>
+          <input type="range" id="size" min="2" max="80" data-i18n-aria="panel.thickness" />
+        </section>
+        <section id="secParts">
+          <h3 data-i18n="panel.parts">Item parts</h3>
+          <p class="note" style="margin-bottom: 10px" data-i18n="panel.partsNote"></p>
+          <div class="chips" id="parts"></div>
+        </section>
+        <section id="secStk">
+          <h3 data-i18n="panel.stickers">Stickers</h3>
+          <div class="stk" id="stk"></div>
+          <h3 class="sub" data-i18n="panel.myStickers">My stickers</h3>
+          <div class="opts">
+            <label class="chk"
+              ><input type="checkbox" id="myBg" checked />
+              <span data-i18n="panel.removeBg">Remove background</span></label
+            ><label class="chk"
+              ><input type="checkbox" id="myOl" checked />
+              <span data-i18n="panel.whiteOutline">White outline</span></label
+            >
+          </div>
+          <div class="stk" id="my"></div>
+          <input type="file" id="myFile" accept="image/*" hidden />
+          <p class="note" style="margin-top: 8px" data-i18n="panel.myNote"></p>
+        </section>
+        <section id="secImg">
+          <h3 data-i18n="panel.image">Your image</h3>
+          <label class="upl" for="file"
+            ><svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5h18v14H3z" />
+              <path d="m3 16 5-5 4 4 3-3 6 6" />
+              <circle cx="16" cy="9" r="1.5" /></svg
+            ><b data-i18n="panel.imageChoose">Choose a file or drop it on the item</b
+            ><span class="note" data-i18n="panel.imageTip"></span
+          ></label>
+          <input type="file" id="file" accept="image/*" hidden />
+        </section>
+        <section id="secText">
+          <h3 data-i18n="panel.text">Text</h3>
+          <p class="note" data-i18n="panel.textNote"></p>
+        </section>
+        <section id="secSel">
+          <h3 data-i18n="panel.selected">Selected</h3>
+          <div class="fld" id="txtBox">
+            <textarea id="txt" data-i18n-aria="panel.textAria"></textarea>
+            <select id="font" data-i18n-aria="panel.font"></select>
+            <label class="chk"
+              ><input type="checkbox" id="ol" /> <span data-i18n="panel.textOutline">Outline</span></label
+            >
+          </div>
+          <div class="row" style="margin-top: 10px">
+            <button class="btn ghost" id="dup" data-i18n="btn.dup">Duplicate</button
+            ><button class="btn ghost" id="flip" data-i18n="btn.flip">Flip</button>
+            <button class="btn ghost" id="up" data-i18n="btn.up">Forward</button
+            ><button class="btn ghost" id="down" data-i18n="btn.down">Backward</button>
+            <button class="btn acc" id="del" data-i18n="btn.del">Delete</button>
+          </div>
+        </section>
+        <section id="secSelNote">
+          <h3 data-i18n="panel.select">Select</h3>
+          <p class="note" data-i18n="panel.selectNote"></p>
+        </section>
+        <footer class="pf">
+          <label class="chk" id="paBox"
+            ><input type="checkbox" id="pa" /> <span data-i18n="panel.showPrint">Show print area</span></label
+          >
+          <p class="note" data-i18n="panel.sampleNote"></p>
+        </footer>
+      </aside>
+    </main>
+    <input type="file" id="phFile" accept="image/*" hidden />
+
+    <div class="modal" id="mExp" hidden role="dialog" aria-modal="true" aria-labelledby="expT">
+      <div class="card">
+        <div class="mh">
+          <h2 id="expT" data-i18n="exp.title">Export</h2>
+          <button class="ib" data-close data-i18n-title="aria.close">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="seg" id="expMode">
+          <button data-m="pic" data-i18n="exp.image">Image</button
+          ><button data-m="print" data-i18n="exp.print">Print file</button>
+        </div>
+        <img id="expImg" alt="" />
+        <p class="note" id="expNote"></p>
+        <div class="row" style="align-items: center">
+          <label class="chk" id="bgBox"
+            ><input type="checkbox" id="expBg" checked /> <span data-i18n="exp.bg">With mat background</span></label
+          ><span class="sp"></span><button class="btn" id="dl" hidden data-i18n="exp.download">Download PNG</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal" id="mReal" hidden role="dialog" aria-modal="true" aria-labelledby="realT">
+      <div class="card">
+        <div class="mh">
+          <h2 id="realT" data-i18n="real.title">Print on demand: the next step</h2>
+          <button class="ib" data-close data-i18n-title="aria.close">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="sum" id="realSum"></p>
+        <ol class="steps">
+          <li data-i18n="real.s1"></li>
+          <li data-i18n="real.s2"></li>
+          <li data-i18n="real.s3"></li>
+          <li data-i18n="real.s4"></li>
+        </ol>
+        <p class="note" data-i18n="real.note"></p>
+        <button class="btn" data-close data-i18n="real.ok">Got it</button>
+      </div>
+    </div>
+    <div class="toast" id="toast" hidden role="status"></div>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

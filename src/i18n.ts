@@ -1,0 +1,431 @@
+import type { Lang } from './core/types.js';
+import { $$ } from './core/util.js';
+
+type Dict = Record<string, string>;
+
+const en: Dict = {
+  'app.tag': 'prototype',
+  'aria.lang': 'Language',
+  'aria.item': 'Item',
+  'aria.side': 'Side',
+  'aria.tools': 'Tools',
+  'aria.stage': 'Item on the cutting mat',
+  'aria.canvas': 'Editor canvas',
+  'aria.canvas3d': '3D view of the item',
+  'aria.mode': 'View mode',
+  'aria.presets': 'Turn the item',
+  'aria.close': 'Close',
+
+  'prod.tee': 'T-shirt',
+  'prod.hoodie': 'Hoodie',
+  'prod.sneaker': 'Sneaker',
+  'prod.photo': 'My photo',
+
+  'side.front': 'Front',
+  'side.back': 'Back',
+  'side.out': 'Outer',
+  'side.in': 'Inner',
+  'side.photo': 'Photo',
+
+  'preset.front': 'Front',
+  'preset.side': 'Side',
+  'preset.back': 'Back',
+  'preset.out': 'Outer',
+  'preset.toe': 'Toe',
+  'preset.in': 'Inner',
+
+  'act.undo': 'Undo (Ctrl+Z)',
+  'act.redo': 'Redo (Ctrl+Shift+Z)',
+  'act.clear': 'Clear this side',
+  'act.export': 'Export',
+  'act.real': 'Get it made',
+
+  'tool.select': 'Select',
+  'tool.brush': 'Brush',
+  'tool.eraser': 'Eraser',
+  'tool.fill': 'Fill',
+  'tool.text': 'Text',
+  'tool.sticker': 'Stickers',
+  'tool.image': 'Image',
+
+  'hint.select': 'Drag an object. The corner scales it, the circle on top rotates it.',
+  'hint.brush': '{name} brush: paint right on the item.',
+  'hint.eraser': 'The eraser removes brush strokes only.',
+  'hint.fill': 'Click a part of the item to paint it with the selected color.',
+  'hint.text': 'Click the item where the text should go.',
+  'hint.sticker': 'Pick a sticker in the panel or upload your own.',
+  'hint.image': 'Upload an image in the panel or drop a file right here.',
+  'hint.orbit': ' Drag empty space to rotate, scroll to zoom.',
+
+  'photo.title': 'Customize your own item',
+  'photo.note':
+    'Take a photo of a T-shirt, hoodie or sneaker, ideally on a plain background. The background is removed automatically and fabric folds show through your design.',
+  'photo.upload': 'Upload a photo',
+  'photo.drop': 'or drop a file here',
+  'photo.section': 'Item photo',
+  'photo.another': 'Upload another photo',
+  'photo.cut': 'Remove background',
+  'photo.strength': 'Cut strength',
+  'photo.folds': 'Folds over the design',
+  'photo.tip':
+    'If the background is cut badly, move the slider. Use Fill to recolor the item; it works best on light items.',
+  'drop.overlay': 'Drop the file to add the image',
+
+  'panel.model': 'Model',
+  'panel.size': 'Size',
+  'panel.eu': 'EU',
+  'panel.brush': 'Brush',
+  'panel.color': 'Color',
+  'panel.thickness': 'Thickness',
+  'panel.parts': 'Item parts',
+  'panel.partsNote': 'Click a part on the item or here to paint it with the selected color.',
+  'panel.stickers': 'Stickers',
+  'panel.myStickers': 'My stickers',
+  'panel.removeBg': 'Remove background',
+  'panel.whiteOutline': 'White outline',
+  'panel.upload': 'Upload',
+  'panel.myNote': 'Upload a picture and it becomes a sticker. Your stickers stay in this browser and work on any item.',
+  'panel.image': 'Your image',
+  'panel.imageChoose': 'Choose a file or drop it on the item',
+  'panel.imageTip': 'A PNG with a transparent background looks best',
+  'panel.text': 'Text',
+  'text.default': 'Your text',
+  'print.area': 'print area',
+  'panel.textNote': 'Click the item where the text should go. Then move it, rotate it and change the font.',
+  'panel.selected': 'Selected',
+  'panel.textAria': 'Text',
+  'panel.font': 'Font',
+  'panel.textOutline': 'Outline',
+  'panel.select': 'Select',
+  'panel.selectNote':
+    'Click a sticker, text or image on the item to move it. The corner scales it, the circle on top rotates it.',
+  'panel.showPrint': 'Show print area',
+  'panel.sampleNote':
+    'A sample design is shown on first visit. "Clear" removes everything from the current side, "Undo" brings it back.',
+  'btn.dup': 'Duplicate',
+  'btn.flip': 'Flip',
+  'btn.up': 'Forward',
+  'btn.down': 'Backward',
+  'btn.del': 'Delete',
+  'part.asPhoto': 'As in photo',
+  'sw.color': 'Color {c}',
+  'sw.custom': 'Custom color',
+  'stk.aria': 'Sticker',
+  'my.aria': 'My sticker',
+  'my.delete': 'Delete sticker',
+
+  'type.tee.classic': 'Classic',
+  'type.tee.oversize': 'Oversized',
+  'type.tee.long': 'Long sleeve',
+  'type.tee.tank': 'Tank top',
+  'type.hoodie.hoodie': 'Hoodie',
+  'type.hoodie.zip': 'Zip-up',
+  'type.hoodie.sweat': 'Sweatshirt',
+  'type.sneaker.low': 'Low-top',
+  'type.sneaker.high': 'High-top',
+  'type.sneaker.slip': 'Slip-on',
+
+  'part.body': 'Body',
+  'part.sleeves': 'Sleeves',
+  'part.cuffs': 'Cuffs',
+  'part.collar': 'Collar',
+  'part.hood': 'Hood',
+  'part.pocket': 'Pocket',
+  'part.band': 'Waistband',
+  'part.zip': 'Zipper',
+  'part.strings': 'Drawstrings',
+  'part.upper': 'Upper',
+  'part.toe': 'Toe',
+  'part.heel': 'Heel',
+  'part.side': 'Side panel',
+  'part.eyestay': 'Lacing',
+  'part.tongue': 'Tongue',
+  'part.tab': 'Pull tab',
+  'part.laces': 'Laces',
+  'part.mid': 'Midsole',
+  'part.out': 'Outsole',
+  'part.tint': 'Item',
+  'part.tee.tank.collar': 'Trim',
+  'part.sneaker.slip.eyestay': 'Elastic',
+  'part.sneaker.slip.collar': 'Trim',
+  'part.sneaker.slip.side': 'Stripe',
+  'part.sneaker.high.side': 'Patches',
+
+  'brush.round': 'Basic',
+  'brush.marker': 'Marker',
+  'brush.spray': 'Spray',
+  'brush.neon': 'Neon',
+  'brush.calli': 'Nib',
+  'brush.stitch': 'Stitches',
+  'brush.rainbow': 'Rainbow',
+  'brush.drip': 'Drips',
+  'brush.confetti': 'Confetti',
+
+  'exp.title': 'Export',
+  'exp.image': 'Image',
+  'exp.print': 'Print file',
+  'exp.bg': 'With mat background',
+  'exp.download': 'Download PNG',
+  'exp.notePrint':
+    'Print only, transparent background, {w}×{h} px, for: {item}. This is the file the site will send to the print service.',
+  'exp.notePic': '1600×1600 px image to show your design on social media.',
+  'exp.notePhoto': '1600×1600 px image of your item with the custom design.',
+  'exp.noteSneaker':
+    '1600×1600 px image. Sneaker print files follow the template of a specific catalog model; that is the next step.',
+  'exp.saveHint': ' To save it, right-click the image or long-press it on a phone.',
+
+  'real.title': 'Print on demand: the next step',
+  'real.s1': 'The customer designs the item here and picks a model and size.',
+  'real.s2': 'They pay on the site.',
+  'real.s3': 'The site sends the print file and size to a print-on-demand service (Printful or Printify).',
+  'real.s4': 'The service prints the item and ships it to the customer. No stock to keep; the margin is yours.',
+  'real.note':
+    'This is a prototype, so the button does not order anything yet. You can preview the print file in Export → Print file.',
+  'real.ok': 'Got it',
+  'real.sum': 'Selected: {item}.',
+  'real.sumPhoto':
+    'My photo mode is for trying an idea on your own item before customizing it by hand. Printing is available for T-shirts, hoodies and sneakers.',
+  'item.full': '{prod}, {type}, size {size}',
+
+  'toast.notImage': 'Please choose an image file: PNG, JPG or WebP.',
+  'toast.decode': 'This image could not be opened.',
+  'toast.autosaveFull': 'Autosave did not fit in browser storage. Save an image via Export.',
+  'toast.stickerFull': 'The sticker did not fit in browser storage. Delete a few old ones.',
+  'toast.cutEmpty': 'Nothing was left after removing the background. Try again without "Remove background".',
+  'toast.cleared': 'Side cleared. "Undo" brings everything back.',
+  'toast.noWebgl': 'This browser does not support 3D (WebGL).',
+  'toast.photo3d': '3D works for T-shirts, hoodies and sneakers.',
+  'toast.needPhoto': 'Upload a photo of your item first.',
+  'toast.preparing': 'The image is still being prepared. Try again in a second.',
+  'toast.saved': 'Saved',
+  'toast.saveFail': 'Could not save. Right-click the image or long-press it instead.',
+};
+
+const ru: Dict = {
+  'app.tag': 'прототип',
+  'aria.lang': 'Язык',
+  'aria.item': 'Вещь',
+  'aria.side': 'Сторона',
+  'aria.tools': 'Инструменты',
+  'aria.stage': 'Вещь на коврике',
+  'aria.canvas': 'Холст редактора',
+  'aria.canvas3d': '3D-вид вещи',
+  'aria.mode': 'Режим просмотра',
+  'aria.presets': 'Повернуть вещь',
+  'aria.close': 'Закрыть',
+
+  'prod.tee': 'Футболка',
+  'prod.hoodie': 'Худи',
+  'prod.sneaker': 'Кроссовок',
+  'prod.photo': 'Своё фото',
+
+  'side.front': 'Перед',
+  'side.back': 'Спина',
+  'side.out': 'Снаружи',
+  'side.in': 'Внутри',
+  'side.photo': 'Фото',
+
+  'preset.front': 'Перед',
+  'preset.side': 'Бок',
+  'preset.back': 'Спина',
+  'preset.out': 'Снаружи',
+  'preset.toe': 'Носок',
+  'preset.in': 'Внутри',
+
+  'act.undo': 'Отменить (Ctrl+Z)',
+  'act.redo': 'Вернуть (Ctrl+Shift+Z)',
+  'act.clear': 'Очистить сторону',
+  'act.export': 'Экспорт',
+  'act.real': 'Хочу в реале',
+
+  'tool.select': 'Выбор',
+  'tool.brush': 'Кисть',
+  'tool.eraser': 'Ластик',
+  'tool.fill': 'Заливка',
+  'tool.text': 'Текст',
+  'tool.sticker': 'Наклейки',
+  'tool.image': 'Картинка',
+
+  'hint.select': 'Тащи объект. Угол меняет размер, кружок сверху поворачивает.',
+  'hint.brush': 'Кисть «{name}»: рисуй прямо по вещи.',
+  'hint.eraser': 'Ластик стирает только то, что нарисовано кистью.',
+  'hint.fill': 'Нажми на часть вещи, чтобы покрасить её выбранным цветом.',
+  'hint.text': 'Нажми на вещь там, где нужна надпись.',
+  'hint.sticker': 'Выбери наклейку в панели или загрузи свою.',
+  'hint.image': 'Загрузи картинку в панели или перетащи файл прямо сюда.',
+  'hint.orbit': ' Крутить: тяни за пустое место, колёсико приближает.',
+
+  'photo.title': 'Кастом своей вещи',
+  'photo.note':
+    'Сфотографируй футболку, худи или кроссовок целиком, лучше на однотонном фоне. Фон вырежется сам, а складки будут ложиться поверх рисунка.',
+  'photo.upload': 'Загрузить фото',
+  'photo.drop': 'или перетащи файл сюда',
+  'photo.section': 'Фото вещи',
+  'photo.another': 'Загрузить другое фото',
+  'photo.cut': 'Убирать фон',
+  'photo.strength': 'Сила вырезания',
+  'photo.folds': 'Складки поверх рисунка',
+  'photo.tip':
+    'Если фон вырезался плохо, двигай ползунок. Перекрасить вещь можно «Заливкой», лучше всего это работает на светлых вещах.',
+  'drop.overlay': 'Отпусти файл, чтобы добавить картинку',
+
+  'panel.model': 'Модель',
+  'panel.size': 'Размер',
+  'panel.eu': 'EU',
+  'panel.brush': 'Кисть',
+  'panel.color': 'Цвет',
+  'panel.thickness': 'Толщина',
+  'panel.parts': 'Части вещи',
+  'panel.partsNote': 'Нажми на часть прямо на вещи или здесь, и она станет выбранного цвета.',
+  'panel.stickers': 'Наклейки',
+  'panel.myStickers': 'Мои наклейки',
+  'panel.removeBg': 'Убрать фон',
+  'panel.whiteOutline': 'Белая обводка',
+  'panel.upload': 'Загрузить',
+  'panel.myNote':
+    'Загрузи картинку, и она станет наклейкой. Свои наклейки хранятся в этом браузере и работают на любой вещи.',
+  'panel.image': 'Своя картинка',
+  'panel.imageChoose': 'Выбери файл или перетащи его на вещь',
+  'panel.imageTip': 'PNG с прозрачным фоном смотрится лучше всего',
+  'panel.text': 'Текст',
+  'text.default': 'Твой текст',
+  'print.area': 'зона печати',
+  'panel.textNote': 'Нажми на вещь там, где нужна надпись. Потом её можно двигать, крутить и менять шрифт.',
+  'panel.selected': 'Выделено',
+  'panel.textAria': 'Текст надписи',
+  'panel.font': 'Шрифт',
+  'panel.textOutline': 'Обводка',
+  'panel.select': 'Выбор',
+  'panel.selectNote':
+    'Нажми на наклейку, надпись или картинку на вещи, чтобы двигать её. Угол меняет размер, кружок сверху поворачивает.',
+  'panel.showPrint': 'Показывать зону печати',
+  'panel.sampleNote':
+    'При первом открытии показан пример дизайна. «Очистить» убирает всё с текущей стороны, «Отменить» возвращает.',
+  'btn.dup': 'Копия',
+  'btn.flip': 'Отразить',
+  'btn.up': 'Выше',
+  'btn.down': 'Ниже',
+  'btn.del': 'Удалить',
+  'part.asPhoto': 'Как на фото',
+  'sw.color': 'Цвет {c}',
+  'sw.custom': 'Свой цвет',
+  'stk.aria': 'Наклейка',
+  'my.aria': 'Моя наклейка',
+  'my.delete': 'Удалить наклейку',
+
+  'type.tee.classic': 'Классика',
+  'type.tee.oversize': 'Оверсайз',
+  'type.tee.long': 'Лонгслив',
+  'type.tee.tank': 'Майка',
+  'type.hoodie.hoodie': 'Худи',
+  'type.hoodie.zip': 'На молнии',
+  'type.hoodie.sweat': 'Свитшот',
+  'type.sneaker.low': 'Низкие',
+  'type.sneaker.high': 'Высокие',
+  'type.sneaker.slip': 'Слипоны',
+
+  'part.body': 'Корпус',
+  'part.sleeves': 'Рукава',
+  'part.cuffs': 'Манжеты',
+  'part.collar': 'Воротник',
+  'part.hood': 'Капюшон',
+  'part.pocket': 'Карман',
+  'part.band': 'Пояс',
+  'part.zip': 'Молния',
+  'part.strings': 'Шнурки',
+  'part.upper': 'Основа',
+  'part.toe': 'Носок',
+  'part.heel': 'Пятка',
+  'part.side': 'Боковая панель',
+  'part.eyestay': 'Шнуровка',
+  'part.tongue': 'Язык',
+  'part.tab': 'Ушко',
+  'part.laces': 'Шнурки',
+  'part.mid': 'Подошва',
+  'part.out': 'Протектор',
+  'part.tint': 'Вещь',
+  'part.tee.tank.collar': 'Окантовка',
+  'part.sneaker.slip.eyestay': 'Резинка',
+  'part.sneaker.slip.collar': 'Окантовка',
+  'part.sneaker.slip.side': 'Полоса',
+  'part.sneaker.high.side': 'Нашивки',
+
+  'brush.round': 'Обычная',
+  'brush.marker': 'Маркер',
+  'brush.spray': 'Баллончик',
+  'brush.neon': 'Неон',
+  'brush.calli': 'Перо',
+  'brush.stitch': 'Стежки',
+  'brush.rainbow': 'Радуга',
+  'brush.drip': 'Подтёки',
+  'brush.confetti': 'Конфетти',
+
+  'exp.title': 'Экспорт',
+  'exp.image': 'Картинка',
+  'exp.print': 'Файл для печати',
+  'exp.bg': 'С фоном коврика',
+  'exp.download': 'Скачать PNG',
+  'exp.notePrint':
+    'Только принт на прозрачном фоне, {w}×{h} px, для вещи: {item}. Именно такой файл сайт потом отправит в сервис печати.',
+  'exp.notePic': 'Картинка 1600×1600 px, чтобы показать дизайн в соцсетях.',
+  'exp.notePhoto': 'Картинка 1600×1600 px с твоей вещью и кастомом.',
+  'exp.noteSneaker':
+    'Картинка 1600×1600 px. Файл для печати кроссовок делается по шаблону конкретной модели из каталога, это следующий этап.',
+  'exp.saveHint': ' Чтобы сохранить, нажми на картинку правой кнопкой или зажми её на телефоне.',
+
+  'real.title': 'Заказ печати: следующий этап',
+  'real.s1': 'Человек делает дизайн здесь и выбирает модель и размер.',
+  'real.s2': 'Платит на сайте.',
+  'real.s3': 'Сайт сам отправляет файл для печати и размер в сервис печати по запросу (Printful или Printify).',
+  'real.s4': 'Сервис печатает вещь и отправляет её покупателю. Склад не нужен, тебе остаётся наценка.',
+  'real.note':
+    'Сейчас это прототип, и кнопка ничего не заказывает. Как выглядит файл для печати, можно посмотреть в «Экспорте» на вкладке «Файл для печати».',
+  'real.ok': 'Понятно',
+  'real.sum': 'Сейчас выбрано: {item}.',
+  'real.sumPhoto':
+    'Режим «Своё фото» нужен, чтобы примерить идею на своей вещи и потом сделать кастом руками. Заказать печать можно для футболок, худи и кроссовок.',
+  'item.full': '{prod}, модель «{type}», размер {size}',
+
+  'toast.notImage': 'Нужен файл-картинка: PNG, JPG или WebP.',
+  'toast.decode': 'Не удалось открыть эту картинку.',
+  'toast.autosaveFull': 'Автосохранение не влезло в память браузера. Сохрани картинку через «Экспорт».',
+  'toast.stickerFull': 'Наклейка не влезла в память браузера. Удали пару старых.',
+  'toast.cutEmpty': 'После вырезания ничего не осталось. Попробуй без «Убрать фон».',
+  'toast.cleared': 'Сторона очищена. «Отменить» вернёт всё обратно.',
+  'toast.noWebgl': 'Этот браузер не поддерживает 3D (WebGL).',
+  'toast.photo3d': '3D работает для футболок, худи и кроссовок.',
+  'toast.needPhoto': 'Сначала загрузи фото вещи.',
+  'toast.preparing': 'Картинка ещё готовится, нажми через секунду.',
+  'toast.saved': 'Готово',
+  'toast.saveFail': 'Не получилось сохранить. Нажми на картинку правой кнопкой или зажми её.',
+};
+
+const dicts: Record<Lang, Dict> = { en, ru };
+let lang: Lang = 'en';
+
+export const getLang = (): Lang => lang;
+
+export function setLang(next: Lang): void {
+  lang = next;
+  document.documentElement.lang = next;
+  applyStatic();
+}
+
+export const has = (key: string): boolean => key in dicts[lang];
+
+/** Translates a key; {name} placeholders are filled from vars. Falls back to English, then to the key. */
+export function t(key: string, vars: Record<string, string | number> = {}): string {
+  const raw = dicts[lang][key] ?? en[key] ?? key;
+  return raw.replace(/\{(\w+)\}/g, (_m, k: string) => String(vars[k] ?? ''));
+}
+
+/** Fills elements marked with data-i18n, data-i18n-aria and data-i18n-title. */
+export function applyStatic(): void {
+  $$('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n ?? '')));
+  $$('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria ?? '')));
+  $$('[data-i18n-title]').forEach((el) => {
+    const v = t(el.dataset.i18nTitle ?? '');
+    el.title = v;
+    el.setAttribute('aria-label', v);
+  });
+}

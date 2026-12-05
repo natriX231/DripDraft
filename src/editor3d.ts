@@ -1,0 +1,117 @@
+// Connects the editor to the 3D viewer: builds models from garment outlines,
+// renders both sides as textures and forwards hits on the model to the 2D tools.
+import type { GarmentId } from './core/types.js';
+import { $, ctx2d, darken, join, mkC } from './core/util.js';
+import { PRODUCTS } from './garments/catalog.js';
+import { pointerDown, pointerMove, pointerUp } from './input.js';
+import { objAt, renderTo } from './render.js';
+import { def, hooks, isGarment, req, rt, st } from './state.js';
+import { inflate, type InflateProfile } from './view3d/mesh.js';
+import { Viewer } from './view3d/viewer.js';
+
+const PROFILES: Record<GarmentId, InflateProfile> = {
+  tee: { D1: 40, H1: 24, D2: 280, H2: 105 },
+  hoodie: { D1: 46, H1: 28, D2: 300, H2: 118 },
+  sneaker: { D1: 60, H1: 42, D2: 170, H2: 78 },
+};
+
+const TEX = 1024;
+const glCanvas = $<HTMLCanvasElement>('#gl');
+const textures = [mkC(TEX, TEX), mkC(TEX, TEX)];
+const scratch = mkC(TEX, TEX);
+let viewer: Viewer | null | undefined;
+
+export const is3d = (): boolean => st.mode === '3d' && !!viewer && isGarment(st.prod);
+export const getViewer = (): Viewer | null => viewer ?? null;
+
+export function ensureViewer(): Viewer | null {
+  if (viewer !== undefined) return viewer;
+  viewer = Viewer.create(glCanvas, {
+    down(hit) {
+      if (!hit || !isGarment(st.prod)) return false;
+      const side = PRODUCTS[st.prod].sides[hit.side];
+      const p = { x: hit.x, y: hit.y };
+      if (side !== st.side) {
+        if (st.tool === 'select' && !objAt(p, side)) return false;
+        st.side = side;
+        rt.sel = null;
+        rt.dirty3 = true;
+        hooks.sync();
+      }
+      return pointerDown(p);
+    },
+    move(hit) {
+      if (hit && isGarment(st.prod) && PRODUCTS[st.prod].sides[hit.side] === st.side)
+        pointerMove({ x: hit.x, y: hit.y });
+    },
+    up: pointerUp,
+    changed: req,
+  });
+  return viewer;
+}
+
+/** Draws one side into its texture. Areas covered only by the other side get that side's colours. */
+function drawSideTexture(i: number): void {
+  if (!viewer || !isGarment(st.prod)) return;
+  const sides = PRODUCTS[st.prod].sides;
+  const keep = st.side;
+  const c = textures[i];
+  const g = ctx2d(c);
+  st.side = sides[i];
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, TEX, TEX);
+  if (st.prod !== 'sneaker') {
+    const other = def(sides[1 - i]);
+    const cols = st.colors[st.prod];
+    g.setTransform(TEX / 1000, 0, 0, TEX / 1000, 0, 0);
+    other.parts.forEach((q) => {
+      g.fillStyle = q.dark ? darken(cols[q.key], q.dark) : cols[q.key];
+      g.fill(q.path);
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  renderTo(g, TEX / 1000, { flat: true, sel: sides[i] === keep && st.tool === 'select' });
+  st.side = keep;
+  // Bleed the edge colours outwards so texture filtering never samples transparent pixels.
+  const sg = ctx2d(scratch);
+  sg.clearRect(0, 0, TEX, TEX);
+  sg.drawImage(c, 0, 0);
+  g.globalCompositeOperation = 'destination-over';
+  for (const r of [4, 12])
+    for (let a = 0; a < 8; a++) g.drawImage(scratch, Math.cos((a * Math.PI) / 4) * r, Math.sin((a * Math.PI) / 4) * r);
+  g.globalCompositeOperation = 'source-over';
+  viewer.setTexture(i, c);
+}
+
+export function render3d(): void {
+  if (!viewer || !isGarment(st.prod)) return;
+  const prod = st.prod;
+  const sides = PRODUCTS[prod].sides;
+  viewer.setModel(`${prod}-${st.types[prod]}`, () =>
+    inflate(join([clipOf(sides[0]), clipOf(sides[1])]), PROFILES[prod]),
+  );
+  if (rt.dirty3) {
+    drawSideTexture(0);
+    drawSideTexture(1);
+    rt.dirty3 = false;
+  } else drawSideTexture(sides.indexOf(st.side));
+  viewer.render();
+}
+
+function clipOf(side: string): Path2D {
+  const d = def(side);
+  return d.photo ? new Path2D() : d.clip;
+}
+
+export function resize3d(css: number, px: number): void {
+  if (!viewer) return;
+  glCanvas.style.width = glCanvas.style.height = `${css}px`;
+  viewer.resize(px, px);
+}
+
+/** A fresh frame of the 3D view, for export. */
+export function snapshot3d(): HTMLCanvasElement {
+  rt.dirty3 = true;
+  render3d();
+  return glCanvas;
+}

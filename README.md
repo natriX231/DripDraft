@@ -1,62 +1,84 @@
 # DripDraft
 
-Браузерный редактор кастома одежды и кроссовок. Рисуй кистями, клей наклейки, пиши текст, перекрашивай части вещи и смотри результат в 2D или на 3D-модели, которую можно крутить. Работает без сервера и без сборки: это обычные HTML, CSS и JavaScript.
+A browser-based clothing and sneaker customizer. Paint with nine brush types, add stickers and text, recolor garment parts, try a design on a photo of your own item, and preview the result on a 3D model you can rotate and paint on.
 
-**Демо:** https://natrix231.github.io/DripDraft/
+Written in TypeScript with no runtime dependencies: Canvas 2D for the editor and a hand-written WebGL renderer for 3D.
 
-![Редактор DripDraft: футболка с наклейками и надписью](docs/screenshots/editor-2d.png)
+**Live demo:** https://natrix231.github.io/DripDraft/
 
-> *English:* DripDraft is a browser-based clothing and sneaker customizer. Paint with nine brush types, add stickers (including your own, with automatic background removal), recolor garment parts, upload a photo of your own item and customize it, and preview the result on a rotatable 3D model. Vanilla JavaScript, Canvas 2D and a hand-written WebGL renderer. No frameworks, no build step, no dependencies.
+![DripDraft editor: a T-shirt with stickers and text](docs/screenshots/editor-2d.png)
 
-## Что умеет
+## Features
 
-- **Вещи и модели.** Футболка (классика, оверсайз, лонгслив, майка), худи (обычное, на молнии, свитшот), кроссовки (низкие, высокие, слипоны). У одежды есть перед и спина, у кроссовок — внешняя и внутренняя сторона.
-- **Размеры.** XS–XXL для одежды, EU 36–46 для обуви. Размер отображается на бирке и попадает в имя файла для печати.
-- **9 кистей:** обычная, маркер, баллончик, неон, перо, стежки, радуга, подтёки, конфетти. Плюс ластик и заливка частей вещи.
-- **Наклейки и текст.** 12 встроенных наклеек и свои: загружаешь картинку, фон убирается автоматически, добавляется белая обводка. Текст — шесть шрифтов с кириллицей и обводкой. Всё можно двигать, вращать, масштабировать, отражать и менять порядок слоёв.
-- **Своё фото.** Загружаешь фото своей вещи: фон вырезается, складки с фото ложатся поверх рисунка, вещь можно перекрасить.
-- **3D-просмотр.** Модель можно вращать, приближать и рисовать прямо на ней.
-- **Экспорт.** Картинка 1600×1600 для соцсетей и отдельный файл для печати (только принт на прозрачном фоне, до 2400 px), подготовленный под сервисы печати по запросу.
-- **Удобства.** Отмена и возврат, автосохранение в браузере, горячие клавиши, работа с телефона.
+- **Garments and models.** T-shirt (classic, oversized, long sleeve, tank top), hoodie (pullover, zip-up, sweatshirt), sneakers (low-top, high-top, slip-on). Front and back for apparel, outer and inner side for sneakers.
+- **Sizes.** XS–XXL for apparel, EU 36–46 for sneakers. The size shows on the garment label and in the print file name.
+- **Nine brushes:** basic, marker, spray, neon, nib, stitches, rainbow, drips and confetti, plus an eraser and per-part fill.
+- **Stickers and text.** 12 built-in stickers and your own: upload a picture, the background is removed and a white die-cut border is added. Text in six fonts with Cyrillic support and an optional outline. Every object can be moved, rotated, scaled, flipped and reordered.
+- **My photo.** Upload a photo of your own item: the background is cut out, fabric folds show through the design, and the item can be recolored.
+- **3D preview.** Rotate, zoom and paint directly on the model.
+- **Export.** A 1600×1600 image for social media and a print-ready file of the print area (transparent PNG, up to 2400 px) for print-on-demand services.
+- **Comfort.** Undo and redo, autosave in the browser, keyboard shortcuts, mobile layout, English and Russian interface.
 
-| 3D-просмотр | 9 типов кисти |
+| 3D preview | Nine brush types |
 |---|---|
-| ![3D-модель футболки](docs/screenshots/view-3d.png) | ![Все кисти на спине футболки](docs/screenshots/brushes.png) |
-| ![3D-модель высоких кроссовок](docs/screenshots/sneaker-3d.png) | <img src="docs/screenshots/mobile.png" alt="Версия для телефона" width="260"> |
+| ![3D T-shirt](docs/screenshots/view-3d.png) | ![All brushes on the back of a T-shirt](docs/screenshots/brushes.png) |
+| ![3D high-top sneaker](docs/screenshots/sneaker-3d.png) | <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="260"> |
 
-## Как это устроено
+## How it works
 
-- **Вещи нарисованы кодом.** Каждая модель — набор векторных контуров (`Path2D`): корпус, рукава, воротник, подошва и так далее. Поэтому любую часть можно перекрасить, а рисунок обрезается точно по краю вещи. Объём в 2D дают полупрозрачные слои теней и складок в режиме `multiply`.
-- **Слои.** Рисунок кистью хранится в отдельном холсте, наклейки и текст — объектами с позицией, масштабом и поворотом. Пока идёт мазок, кисть рисует во временный слой, и только в конце он вливается в рисунок. Так у маркера не появляются тёмные пятна на пересечениях, а неон светится ровно.
-- **3D без библиотек.** Свой рендер на WebGL. Объёмная модель строится из того же контура, что и в 2D: контур растеризуется, по нему считается поле расстояний до края (алгоритм Felzenszwalb), и по этому расстоянию «надуваются» передняя и задняя поверхности, которые сшиваются по краю. Текстурами служат 2D-виды редактора, поэтому всё нарисованное сразу видно в 3D. Клик по модели переводится обратно в 2D-координаты (raycast по треугольникам), так что рисовать и двигать наклейки можно прямо на 3D.
-- **Вырезание фона.** Заливка от краёв картинки по цвету фона (flood fill) с настраиваемым порогом. Для фото вещи дополнительно строится карта яркости: она накладывается на рисунок, и складки ткани проступают сквозь принт.
+- **Garments are code.** Each model is a set of vector parts (`Path2D`): body, sleeves, collar, sole and so on. Any part can be recolored, and the design is clipped exactly to the garment. In 2D, depth comes from translucent shading and fold layers blended with `multiply`.
+- **Layers.** Brush strokes live in their own canvas; stickers, text and images are objects with position, scale and rotation. A stroke in progress is drawn into temporary layers and merged when it ends, so the marker does not darken where it overlaps itself and neon glows evenly.
+- **3D without libraries.** The model is built from the same outline as the 2D view: the outline is rasterised, a distance field to its edge is computed (Felzenszwalb–Huttenlocher), and front and back surfaces are inflated from it and joined along the edge. The 2D views are the textures, so everything drawn shows up in 3D. A click on the model is ray-cast back to 2D coordinates, so painting and moving stickers work directly on the 3D view.
+- **Background removal.** A flood fill from the image edges by background colour, with an adjustable threshold. For item photos a luminance map is also built and multiplied over the design so fabric folds show through the print.
 
-## Структура
+## Project structure
 
 ```
-index.html        разметка
-css/style.css     стили
-js/app.js         редактор: вещи, кисти, наклейки, фото, экспорт, сохранение
-js/view3d.js      WebGL-просмотр: построение модели, рендер, вращение, raycast
-docs/screenshots/ скриншоты для README
+public/            static files: index.html, css/style.css
+src/
+  main.ts          entry point: wiring, restore, render loop
+  state.ts         editor state, undo history, persistence, sample design
+  ui.ts            panel, header, dialogs, keyboard shortcuts
+  render.ts        drawing garments, designs and selection; hit-testing
+  input.ts         pointer handling shared by the 2D canvas and the 3D view
+  actions.ts       editor actions used by the panel and the pointer handlers
+  brushes.ts       brush engine
+  stickers.ts      built-in vector stickers
+  imaging.ts       image loading, background removal, die-cut borders
+  photo.ts         "My photo" mode
+  exporter.ts      export dialog and downloads
+  i18n.ts          English and Russian strings
+  editor3d.ts      bridge between the editor and the 3D viewer
+  garments/        catalog and the tee, hoodie and sneaker models
+  view3d/          WebGL viewer, mesh building, matrix helpers
+scripts/           zero-dependency build and dev server
 ```
 
-## Запуск локально
+## Development
 
-Скачай репозиторий и открой `index.html` в браузере. Или запусти простой сервер в папке проекта:
+Requires Node.js 20 or newer.
 
 ```bash
-python3 -m http.server 8000
-# потом открой http://localhost:8000
+npm install
+npm run dev        # http://localhost:5173, recompiles on change
+npm run build      # outputs the static site to _site/
+npm run typecheck
+npm run format
 ```
 
-## Планы
+Every push to `main` is type-checked, built and deployed to GitHub Pages by `.github/workflows/deploy.yml`.
 
-- Аккаунты, сохранение дизайнов по ссылке и общая галерея.
-- Заказ печати через API сервиса печати по запросу (Printful / Printify).
-- Общая библиотека наклеек от пользователей с модерацией.
-- Настоящие 3D-модели вещей (glTF) вместо «надутых» контуров.
+## Roadmap
 
-## Лицензия
+- Accounts, shareable design links and a public gallery.
+- Ordering through a print-on-demand API (Printful or Printify).
+- A shared, moderated sticker library.
+- Garment models made in Blender (glTF) alongside the generated ones.
+
+## О проекте (RU)
+
+DripDraft — браузерный редактор кастома одежды и кроссовок: кисти, наклейки, текст, перекраска частей, примерка на фото своей вещи и 3D-просмотр. Интерфейс переключается на русский кнопкой RU в шапке.
+
+## License
 
 [MIT](LICENSE)
