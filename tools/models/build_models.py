@@ -2,18 +2,25 @@
 """
 Builds optimized 3D garment models (GLB) from the app's 2D outlines.
 
-Each model is two surfaces, "Front" and "Back" (for sneakers: outer and inner side), joined along
-the closed seams of the outline and left open where real clothes are open: neck, hem, cuffs,
-armholes, the face opening of a hood and the collar of a shoe. Their UVs are planar projections
-that match the editor's 2D views exactly (front: u = x / 1000, back: u = 1 - x / 1000), so every
-design drawn in 2D lands in the same place on the model. The silhouette is the 2D outline; the
-volume comes from round cross-sections sized by the local half-width of the shape (the distance
-field is extended through the openings, so the garment stays a tube there instead of closing),
-and procedural folds are displaced along the depth axis only, so the 2D look is kept. Ambient
-occlusion (armpits, corners, fold valleys) is baked into the COLOR_0 vertex attribute.
+Every model has two materials, "Front" and "Back" (for sneakers: outer and inner side). Their UVs
+are planar projections that match the editor's 2D views exactly (front: u = x / 1000, back:
+u = 1 - x / 1000), so every design drawn in 2D lands in the same place on the model. Ambient
+occlusion is baked into the COLOR_0 vertex attribute.
 
-The mesh is adaptive: dense near the edges where the surface curves, sparse in flat areas,
-a few thousand triangles per model.
+Two ways of building the shape:
+
+* Garment bodies (tees, sweatshirt, hoodie body) are inflated from the outline: two surfaces joined
+  along the closed seams and left open at the neck, hem, cuffs and armholes. The silhouette is the
+  2D outline; the volume comes from round cross-sections sized by the local half-width of the
+  shape (the distance field is extended through the openings, so the garment stays a tube there),
+  and procedural folds are displaced along the depth axis only. The mesh is adaptive: dense near
+  the edges, sparse in flat areas.
+* Hoods and sneakers are real 3D forms. The hood is an asymmetric ellipsoid shell with a face
+  opening, a peak, a drape over the shoulders and a rolled rim. A sneaker is lofted along the
+  outline: a rounded last for the upper with a collar opening and a padded collar, on a flat sole
+  slab. Their triangles go to Front or Back by which way they face.
+
+Each model stays under about 15 thousand triangles.
 
 Usage (from the repository root):
     npm run build
@@ -28,7 +35,7 @@ import json
 import re
 import struct
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -230,12 +237,9 @@ class Profile:
     r_thin: float
     r_wide: float
     max_half: float
-    sole: tuple[float, float, float, float] | None = None  # y0, y1, half, edge
-    width: tuple[float, float, float] | None = None  # sneaker: narrower heel (min, x0, x1)
     folds: str = "tee"
     rmin: float = 8.0
     rmax: float = 24.0
-    extra: dict = field(default_factory=dict)
 
 
 def soft_cap(h: np.ndarray, m: float) -> np.ndarray:
@@ -298,27 +302,8 @@ def folds(kind: str, p: np.ndarray) -> np.ndarray:
                 1 - smoothstep(715, 740, y)
             )
             f += 10.0 * pocket
-        if kind != "sweat":
-            # hood: a soft crease along its centre
-            g, _ = line_falloff(p, (500, 95), (500, 300), 14)
-            f -= 6.0 * g
-    elif kind in ("low", "high", "slip"):
-        # raised lacing / elastic area
-        if kind == "slip":
-            g, _ = line_falloff(p, (600, 440), (650, 440), 26)
-            f += 5.0 * g
-        else:
-            top = (452, 210) if kind == "high" else (520, 355)
-            g, _ = line_falloff(p, top, (786, 485), 26)
-            f += 8.0 * g
-        # flex creases across the vamp
-        g, t = line_falloff(p, (690, 460), (740, 560), 30)
-        f -= 5.0 * g * np.sin(t * np.pi * 3)
-        # firmer heel counter
-        f += 5.0 * smoothstep(300, 150, x) * smoothstep(380, 470, y) * (1 - smoothstep(590, 610, y))
-    if kind not in ("low", "high", "slip"):
-        # low-frequency unevenness so the cloth does not look machine-perfect
-        f += 3.5 * np.sin(x / 73 + 1.3) * np.sin(y / 91 + 0.4) + 2.5 * np.sin((x + y) / 57)
+    # low-frequency unevenness so the cloth does not look machine-perfect
+    f += 3.5 * np.sin(x / 73 + 1.3) * np.sin(y / 91 + 0.4) + 2.5 * np.sin((x + y) / 57)
     return f
 
 
@@ -351,8 +336,9 @@ def inside(field_: Field, pts: np.ndarray, tri: np.ndarray) -> np.ndarray:
 
 def build(name: str, sides: dict[str, list[str]], prof: Profile, opening: dict) -> dict:
     front_paths, back_paths = list(sides.values())
-    holes = opening.get("holes", [])
-    m_front = rasterize(front_paths) & ~rasterize(holes) if holes else rasterize(front_paths)
+    if opening.get("body_only"):  # the hood is modelled separately
+        front_paths, back_paths = front_paths[:1], back_paths[:1]
+    m_front = rasterize(front_paths)
     m_back = rasterize(back_paths)
     m_union = m_front | m_back
     # The shape field is extended through the openings, so the cloth stays a tube there.
@@ -404,20 +390,6 @@ def build(name: str, sides: dict[str, list[str]], prof: Profile, opening: dict) 
     u = rad - dd
     zc = np.sqrt(np.maximum(0, rad**2 - u**2))
     h = soft_cap(k * zc, prof.max_half)
-    if prof.sole:
-        y0, y1, half, edge = prof.sole
-        w = smoothstep(y0 - 20, y0 + 6, pts[:, 1]) * (1 - smoothstep(y1, y1 + 10, pts[:, 1]))
-        t = np.minimum(dd / edge, 1)
-        h = np.maximum(h, half * np.sqrt(1 - (1 - t) ** 2) * w)
-    if prof.width:
-        lo, x0, x1 = prof.width
-        h *= lo + (1 - lo) * smoothstep(x0, x1, pts[:, 0])
-    if prof.extra.get("collar_taper") and opening.get("ext"):
-        # shoes: the upper curves inwards towards the collar, so the opening is narrower than the shoe
-        m_ext = rasterize(polys=opening["ext"]) & ~m_union
-        d_ext = Field(~m_ext)._sample(ndimage.distance_transform_edt(~m_ext) / K, pts)
-        taper = prof.extra["collar_taper"]
-        h *= taper + (1 - taper) * smoothstep(0, 150, d_ext)
 
     wgt = smoothstep(0.25, 0.7, dd / rad) * (~on_boundary)
     for _ in range(18):
@@ -461,26 +433,338 @@ def build(name: str, sides: dict[str, list[str]], prof: Profile, opening: dict) 
     joint = surf[False][2][seam] + surf[True][2][seam]
     joint += np.stack([lateral[seam, 0], -lateral[seam, 1], np.zeros(seam.sum())], 1) * 0.5
     joint /= np.maximum(np.linalg.norm(joint, axis=1, keepdims=True), 1e-12)
-    prims = []
+    pieces = []
     for back in (False, True):
         pos, faces, nor = surf[back]
         nor[seam] = joint
-        keep = np.unique(faces)
-        local = -np.ones(n, int)
+        pieces.append(Piece(pos, faces, nor, ao[back]).compact())
+    return pieces
+
+
+# ---------------------------------------------------------------- pieces and assembly
+
+
+@dataclass
+class Piece:
+    """Part of a model: positions in model units, triangles, vertex normals and occlusion."""
+
+    pos: np.ndarray
+    faces: np.ndarray
+    nor: np.ndarray
+    ao: np.ndarray
+    tex_y: np.ndarray | None = None  # editor y to sample the texture at, if not the vertex's own
+
+    def compact(self) -> "Piece":
+        keep = np.unique(self.faces)
+        local = -np.ones(len(self.pos), int)
         local[keep] = np.arange(len(keep))
-        # glTF convention: v points down the image, so v = y / 1000
-        uv = np.stack([(S - pts[:, 0]) / S if back else pts[:, 0] / S, pts[:, 1] / S], 1)
+        ty = None if self.tex_y is None else self.tex_y[keep]
+        return Piece(self.pos[keep], local[self.faces], self.nor[keep], self.ao[keep], ty)
+
+    def subset(self, mask: np.ndarray) -> "Piece":
+        return Piece(self.pos, self.faces[mask], self.nor, self.ao, self.tex_y).compact()
+
+
+def to_model(p: np.ndarray) -> np.ndarray:
+    """Editor coordinates (x right, y down, z towards the viewer) to model units."""
+    return np.stack([(p[:, 0] - 500) / 500, (500 - p[:, 1]) / 500, p[:, 2] / 500], 1)
+
+
+def normalize(v: np.ndarray) -> np.ndarray:
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+
+
+def vertex_normals(pos: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    fn = np.cross(pos[faces[:, 1]] - pos[faces[:, 0]], pos[faces[:, 2]] - pos[faces[:, 0]])
+    nor = np.zeros_like(pos)
+    for j in range(3):
+        np.add.at(nor, faces[:, j], fn)
+    return normalize(nor)
+
+
+def orient_outward(pos: np.ndarray, faces: np.ndarray, centre_of) -> np.ndarray:
+    """Flips triangles whose normal points towards `centre_of(centroids)`."""
+    a, b, c = pos[faces[:, 0]], pos[faces[:, 1]], pos[faces[:, 2]]
+    fn = np.cross(b - a, c - a)
+    cen = (a + b + c) / 3
+    inward = np.einsum("ij,ij->i", fn, cen - centre_of(cen)) < 0
+    faces = faces.copy()
+    faces[inward] = faces[inward][:, [0, 2, 1]]
+    return faces
+
+
+def piece_from_grid(pos_editor: np.ndarray, faces: np.ndarray, ao: np.ndarray, centre_of) -> Piece:
+    pos = to_model(pos_editor)
+    faces = orient_outward(pos, faces, lambda c: to_model(centre_of(from_model(c))))
+    return Piece(pos, faces, vertex_normals(pos, faces), ao)
+
+
+def from_model(p: np.ndarray) -> np.ndarray:
+    return np.stack([p[:, 0] * 500 + 500, 500 - p[:, 1] * 500, p[:, 2] * 500], 1)
+
+
+def split_by_facing(piece: Piece) -> tuple[Piece, Piece]:
+    """Front material for triangles facing +z, Back for the rest (planar projection along z)."""
+    a, b, c = (piece.pos[piece.faces[:, j]] for j in range(3))
+    front = np.cross(b - a, c - a)[:, 2] >= 0
+    return piece.subset(front), piece.subset(~front)
+
+
+def grid_faces(rows: int, cols: int, wrap: bool = False, skip_col: int | None = None) -> np.ndarray:
+    """Quads of a rows×cols vertex grid (row-major) as triangles."""
+    out = []
+    last = cols if wrap else cols - 1
+    for r in range(rows - 1):
+        for k in range(last):
+            if k == skip_col:
+                continue
+            k2 = (k + 1) % cols
+            a, b, c, d = r * cols + k, r * cols + k2, (r + 1) * cols + k, (r + 1) * cols + k2
+            out += [(a, c, b), (b, c, d)]
+    return np.array(out, int)
+
+
+def tube(points: np.ndarray, radius: float, segs: int = 8, closed: bool = True) -> tuple[np.ndarray, np.ndarray]:
+    """A round tube along a polyline (editor units)."""
+    n = len(points)
+    nxt = np.roll(points, -1, 0) if closed else np.vstack([points[1:], points[-1:] * 2 - points[-2:-1]])
+    prv = np.roll(points, 1, 0) if closed else np.vstack([points[:1] * 2 - points[1:2], points[:-1]])
+    tan = normalize(nxt - prv)
+    ref = np.where(np.abs(tan[:, 1:2]) > 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]])
+    b1 = normalize(np.cross(tan, ref))
+    b2 = np.cross(tan, b1)
+    ang = np.linspace(0, 2 * np.pi, segs, endpoint=False)
+    ring = points[:, None, :] + radius * (np.cos(ang)[None, :, None] * b1[:, None, :] + np.sin(ang)[None, :, None] * b2[:, None, :])
+    faces = grid_faces(n + (1 if closed else 0), segs, wrap=True)
+    pos = ring.reshape(-1, 3)
+    if closed:
+        faces = faces % (n * segs)
+    return pos, faces
+
+
+def nearest_on(line: np.ndarray):
+    """centre_of() for tubes: the closest point of the centre line."""
+
+    def centre(q: np.ndarray) -> np.ndarray:
+        d = ((q[:, None, :] - line[None, :, :]) ** 2).sum(-1)
+        return line[np.argmin(d, 1)]
+
+    return centre
+
+
+def assemble(pieces: list[Piece]) -> list[dict]:
+    """Merges pieces into the Front and Back primitives with planar UVs."""
+    groups: dict[bool, list[Piece]] = {False: [], True: []}
+    for i, piece in enumerate(pieces):
+        if i < 2 and getattr(piece, "side", None) is not None:
+            groups[piece.side].append(piece)
+        else:
+            f, b = split_by_facing(piece)
+            groups[False].append(f)
+            groups[True].append(b)
+    prims = []
+    for back in (False, True):
+        pos, nor, ao, idx, ty, base = [], [], [], [], [], 0
+        for pc in groups[back]:
+            if not len(pc.faces):
+                continue
+            ty.append((500 - pc.pos[:, 1] * 500) if pc.tex_y is None else pc.tex_y)
+            pos.append(pc.pos)
+            nor.append(pc.nor)
+            ao.append(pc.ao)
+            idx.append(pc.faces + base)
+            base += len(pc.pos)
+        P = np.concatenate(pos)
+        # glTF convention: v points down the image, so v = y / 1000 = (1 - Y) / 2
+        uv = np.stack([(1 - P[:, 0]) / 2 if back else (P[:, 0] + 1) / 2, np.concatenate(ty) / S], 1)
+        A = np.concatenate(ao)
         prims.append(
             {
                 "name": "Back" if back else "Front",
-                "pos": pos[keep],
-                "nor": nor[keep],
-                "uv": uv[keep],
-                "ao": np.repeat(ao[back][keep, None], 3, 1),
-                "idx": local[faces],
+                "pos": P,
+                "nor": np.concatenate(nor),
+                "uv": uv,
+                "ao": np.repeat(A[:, None], 3, 1),
+                "idx": np.concatenate(idx),
             }
         )
-    return {"prims": prims, "verts": sum(len(p["pos"]) for p in prims), "tris": len(tri_front) + len(tri_back)}
+    return prims
+
+
+# ---------------------------------------------------------------- hood
+
+
+def hood_pieces() -> list[Piece]:
+    """A hood worn up: an asymmetric ellipsoid shell with a face opening, a peak and a rolled rim."""
+    c = np.array([500.0, 205.0, 0.0])
+    rx, ry, rzf, rzb = 168.0, 102.0, 104.0, 150.0
+    segs, rings = 84, 30
+    s = np.linspace(0, 2 * np.pi, segs, endpoint=False)
+    ex, ey = 500 + 97 * np.cos(s), 222 + 71 * np.sin(s)
+    ez = rzf * np.sqrt(np.clip(1 - ((ex - c[0]) / rx) ** 2 - ((ey - c[1]) / ry) ** 2, 0.02, 1))
+    edge = np.stack([ex, ey, ez], 1)
+    pole = c + np.array([0, -14, -rzb])
+    t = (np.arange(rings + 1) / rings) ** 1.3
+
+    def project(L: np.ndarray) -> np.ndarray:
+        q = L - c
+        rz = np.where(q[..., 2] > 0, rzf, rzb)
+        rho = np.sqrt((q[..., 0] / rx) ** 2 + (q[..., 1] / ry) ** 2 + (q[..., 2] / rz) ** 2)
+        return c + q / rho[..., None]
+
+    L = (1 - t)[:, None, None] * edge[None] + t[:, None, None] * pole[None, None]
+    P = project(L)
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    radial = normalize(P - c)
+    # peak at the top back, a little droop at the lower back, flare onto the shoulders
+    peak = smoothstep(-10, -120, z) * smoothstep(230, 110, y)
+    y = y - 18 * peak
+    z = z - 22 * peak
+    # the lower back lies on the shoulders instead of ending in a round ball
+    drape = smoothstep(-30, -110, z) * smoothstep(200, 300, y)
+    y = y + 40 * drape
+    z = z + 12 * drape
+    x = 500 + (x - 500) * (1 + 0.2 * smoothstep(235, 300, y))
+    P = np.stack([x, y, z], -1)
+    # soft folds radiating from the opening, and the centre seam at the back
+    fold = 4.5 * np.sin(5 * s[None, :] + 0.8)[..., None] * np.sin(np.pi * np.clip(t, 0, 1))[:, None, None]
+    seam = 2.5 * np.exp(-(((x - 500) / 7) ** 2))[..., None] * (z < -20)[..., None]
+    P = P + radial * (fold + seam)
+
+    pos = P.reshape(-1, 3)
+    faces = grid_faces(rings + 1, segs, wrap=True)
+    ao = np.clip(1 - 0.32 * smoothstep(250, 305, pos[:, 1]), 0.62, 1)
+    shell = piece_from_grid(pos, faces, ao, lambda q: np.broadcast_to(c, q.shape))
+    pole_ring = np.arange(rings * segs, (rings + 1) * segs)
+    shell.nor[pole_ring] = normalize(shell.nor[pole_ring].mean(0))
+
+    # rolled rim around the face opening
+    rim_line = P[0] - radial[0] * 5
+    rp, rf = tube(rim_line, 9, 10)
+    rim = piece_from_grid(rp, rf, np.ones(len(rp)), nearest_on(rim_line))
+    return [shell, rim]
+
+
+# ---------------------------------------------------------------- sneakers
+
+
+def column_profile(mask: np.ndarray, sigma: float = 2.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per pixel column: whether the shape is present, and its top and bottom (editor units)."""
+    present = mask.any(0)
+    cols = np.arange(RES)
+    top = np.argmax(mask, 0).astype(float)
+    bottom = (RES - np.argmax(mask[::-1], 0)).astype(float)
+    # columns outside the shape repeat the nearest edge so smoothing does not pull the ends away
+    top = np.interp(cols, cols[present], top[present])
+    bottom = np.interp(cols, cols[present], bottom[present])
+    return present, ndimage.gaussian_filter1d(top, sigma) / K, ndimage.gaussian_filter1d(bottom, sigma) / K
+
+
+def at(arr: np.ndarray, x: np.ndarray) -> np.ndarray:
+    return np.interp(x, (np.arange(RES) + 0.5) / K, arr)
+
+
+def footprint(u: np.ndarray) -> np.ndarray:
+    """Half-width of a shoe last, relative, along its length u = 0 (heel) .. 1 (toe)."""
+    base = np.interp(u, [0, 0.14, 0.45, 0.7, 1], [0.66, 0.66, 0.76, 1.0, 1.0])
+    heel = np.sqrt(np.clip(1 - ((0.14 - u) / 0.14) ** 2, 0, 1))
+    toe = np.clip(1 - ((u - 0.7) / 0.3) ** 2, 0, 1) ** 0.45
+    return base * np.where(u < 0.14, heel, 1) * np.where(u > 0.7, toe, 1)
+
+
+def shoe_pieces(paths: list[str], throat_x: float) -> list[Piece]:
+    """A lofted sneaker: rounded last, flat sole slab, collar opening, padded collar and tongue."""
+    tongue_upper, sole_paths = (paths[:2], paths[2:]) if len(paths) == 4 else (paths[:1], paths[1:])
+    up_present, up_top, up_bot = column_profile(rasterize(tongue_upper))
+    so_present, so_top, so_bot = column_profile(rasterize(sole_paths))
+    cols_x = (np.arange(RES) + 0.5) / K
+    # stay a few units inside the outline so the ends sample the fill, not the outline stroke
+    ux0, ux1 = cols_x[up_present][[0, -1]] + [8, -8]
+    sx0, sx1 = cols_x[so_present][[0, -1]] + [6, -6]
+    W = 136.0
+    width = lambda x: W * footprint(np.clip((x - sx0) / (sx1 - sx0), 0, 1))  # noqa: E731
+
+    # ---- upper
+    N, M, n = 90, 16, 2.3
+    xs = ux0 + 1 + (ux1 - ux0 - 2) * (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, N)))
+    y_top, y_base = at(up_top, xs), at(so_top, xs) + 8
+    w = 0.97 * W * footprint((xs - xs[0]) / (xs[-1] - xs[0]))  # exactly 0 at both ends: closed
+    opening = 0.56 * smoothstep(ux0, ux0 + 70, xs) * (1 - smoothstep(throat_x - 60, throat_x + 5, xs))
+    tc = (1 - np.clip(opening, 0, 0.999) ** n) ** (1 / n)
+    tau = np.sin(np.pi / 2 * np.arange(M + 1) / M)
+    H = np.maximum(y_base - y_top, 2)
+    zz = w[:, None] * (1 - (tau[None, :] * tc[:, None]) ** n) ** (1 / n) * (1 + 0.05 * np.sin(np.pi * tau))[None, :]
+    yy = y_base[:, None] - tau[None, :] * H[:, None]
+    left = np.stack([np.repeat(xs[:, None], M + 1, 1), yy, -zz], -1)
+    right = left[:, ::-1].copy()
+    right[..., 2] *= -1
+    grid = np.concatenate([left, right], 1)  # N × (2M+2)
+    pos = grid.reshape(-1, 3)
+    faces = grid_faces(N, 2 * M + 2, skip_col=M)
+    t_all = np.concatenate([tau, tau[::-1]])
+    ao_up = np.tile(np.clip(1 - 0.28 * smoothstep(0.2, 0.0, t_all), 0.7, 1), N)
+    # a point inside the shoe for every face; clamped along x so the rounded ends point outwards too
+    def axis(q: np.ndarray) -> np.ndarray:
+        xc = np.clip(q[:, 0], ux0 + 0.2 * (ux1 - ux0), ux1 - 0.2 * (ux1 - ux0))
+        return np.stack([xc, at(up_top, xc) * 0.4 + at(so_top, xc) * 0.6, np.zeros(len(q))], 1)
+
+    upper = piece_from_grid(pos, faces, ao_up, axis)
+    # below the rounded toe the side view shows background: sample the upper's own colours there
+    upper.tex_y = np.minimum(pos[:, 1], at(up_bot, pos[:, 0]) - 3)
+    # closed stations: the two top vertices coincide, give them one normal
+    top_l = np.arange(N) * (2 * M + 2) + M
+    top_r = top_l + 1
+    closed = opening < 0.02
+    nn = normalize(upper.nor[top_l] + upper.nor[top_r])
+    upper.nor[top_l[closed]] = nn[closed]
+    upper.nor[top_r[closed]] = nn[closed]
+
+    # ---- padded collar roll along the opening
+    open_idx = np.flatnonzero(opening >= 0.02)
+    pieces = [upper]
+    if len(open_idx) > 3:
+        lt = grid[open_idx, M]
+        rt = grid[open_idx[::-1], M + 1]
+        loop = np.concatenate([lt, rt])
+        loop = loop + np.array([0, 4, 0]) - np.c_[np.zeros(len(loop)), np.zeros(len(loop)), np.sign(loop[:, 2]) * 3]
+        cp, cf = tube(loop, 8, 8)
+        pieces.append(piece_from_grid(cp, cf, np.ones(len(cp)), nearest_on(loop)))
+
+    # ---- sole slab
+    NS, A, ns = 80, 36, 4.5
+    xs2 = sx0 + 0.5 + (sx1 - sx0 - 1) * (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, NS)))
+    top2, bot2 = at(so_top, xs2), at(so_bot, xs2)
+    ws = width(xs2) + 7
+    ang = np.linspace(0, 2 * np.pi, A, endpoint=False)
+    ca, sa = np.cos(ang), np.sin(ang)
+    zr = np.sign(ca) * np.abs(ca) ** (2 / ns)
+    yr = np.sign(sa) * np.abs(sa) ** (2 / ns)
+    mid = (top2 + bot2) / 2
+    half = (bot2 - top2) / 2
+    sole = np.stack(
+        [np.repeat(xs2[:, None], A, 1), mid[:, None] - half[:, None] * yr[None, :], ws[:, None] * zr[None, :]], -1
+    )
+    # end caps: a fan around the centre of the first and last ring
+    caps = np.array([sole[0].mean(0), sole[-1].mean(0)])
+    spos = np.vstack([sole.reshape(-1, 3), caps])
+    ring = np.arange(A)
+    c0, c1 = NS * A, NS * A + 1
+    sfaces = np.vstack(
+        [
+            grid_faces(NS, A, wrap=True),
+            np.stack([np.full(A, c0), (ring + 1) % A, ring], 1),
+            np.stack([np.full(A, c1), (NS - 1) * A + ring, (NS - 1) * A + (ring + 1) % A], 1),
+        ]
+    )
+    # the insole (top of the slab inside the shoe) is in shadow
+    inside_floor = (yr[None, :] > 0.6) & (np.abs(zr[None, :]) < 0.8)
+    sao = np.append(np.where(np.repeat(inside_floor, NS, 0), 0.55, 1.0).reshape(-1), [1.0, 1.0])
+    def sole_axis(q: np.ndarray) -> np.ndarray:
+        xc = np.clip(q[:, 0], sx0 + 0.2 * (sx1 - sx0), sx1 - 0.2 * (sx1 - sx0))
+        return np.stack([xc, at((so_top + so_bot) / 2, xc), np.zeros(len(q))], 1)
+
+    pieces.append(piece_from_grid(spos, sfaces, sao, sole_axis))
+    return pieces
 
 
 # ---------------------------------------------------------------- GLB
@@ -551,18 +835,6 @@ def write_glb(path: Path, name: str, prims: list[dict]) -> int:
 
 TEE = dict(round_thin=0.95, round_wide=0.44, r_thin=70, r_wide=240, max_half=118)
 HOODIE = dict(round_thin=0.95, round_wide=0.46, r_thin=75, r_wide=250, max_half=132)
-SNEAKER = dict(
-    round_thin=0.9,
-    round_wide=0.82,
-    r_thin=60,
-    r_wide=200,
-    max_half=135,
-    sole=(592, 716, 138, 24),
-    width=(0.8, 160, 520),
-    rmin=7.0,
-    rmax=20.0,
-    extra={"collar_taper": 0.55},
-)
 
 PROFILES = {
     "tee-classic": Profile(**TEE, folds="tee"),
@@ -572,9 +844,6 @@ PROFILES = {
     "hoodie-hoodie": Profile(**HOODIE, folds="hoodie"),
     "hoodie-zip": Profile(**HOODIE, folds="zip"),
     "hoodie-sweat": Profile(**HOODIE, folds="sweat"),
-    "sneaker-low": Profile(**SNEAKER, folds="low"),
-    "sneaker-high": Profile(**SNEAKER, folds="high"),
-    "sneaker-slip": Profile(**SNEAKER, folds="slip"),
 }
 
 
@@ -615,10 +884,9 @@ def both_cuffs(a, b, outward, **kw):
 
 
 TANK_ARM = [(x + 3, y) for x, y in qcurve((320, 160), (310, 300), (240, 380))] + [(40, 384), (40, 150), (323, 150)]
-HOOD_FACE = "M402 262 Q405 158 500 150 Q595 158 598 262 Q500 300 402 262 Z"
 
-# Where each garment is open. "ext" polygons extend the shape through an opening;
-# "holes" are cut out of the front surface only.
+# Where each garment is open: "ext" polygons extend the shape through an opening.
+# "body_only" builds just the body outline (the first path of each side); "hood" adds hood_pieces().
 OPENINGS = {
     "tee-classic": {"ext": [down(248, 752, 830), up(380, 620, 200), *both_cuffs((95, 335), (180, 430), (-0.746, 0.668))]},
     "tee-oversize": {
@@ -627,24 +895,32 @@ OPENINGS = {
     "tee-long": {"ext": [down(248, 752, 830), up(380, 620, 200), *both_cuffs((75, 790), (150, 805), (-0.196, 0.98))]},
     "tee-tank": {"ext": [down(248, 752, 830), up(395, 605, 200), TANK_ARM, mirror(TANK_ARM)]},
     "hoodie-hoodie": {
-        "ext": [down(262, 738, 790), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))],
-        "holes": [HOOD_FACE],
+        "ext": [down(262, 738, 790), up(375, 625, 270), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))],
+        "body_only": True,
+        "hood": True,
     },
     "hoodie-zip": {
-        "ext": [down(262, 738, 790), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))],
-        "holes": [HOOD_FACE],
+        "ext": [down(262, 738, 790), up(375, 625, 270), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))],
+        "body_only": True,
+        "hood": True,
     },
     "hoodie-sweat": {"ext": [down(262, 738, 790), up(380, 620, 230), *both_cuffs((118, 790), (200, 796), (-0.073, 0.997))]},
-    "sneaker-low": {"ext": [qcurve((175, 350), (300, 392), (430, 372), dy=5) + [(508, 352), (508, -200), (175, -200)]]},
-    "sneaker-high": {"ext": [qcurve((178, 200), (320, 222), (452, 205), dy=5) + [(445, 210), (445, -200), (178, -200)]]},
-    "sneaker-slip": {
-        "ext": [
-            qcurve((175, 380), (320, 420), (470, 400), dy=5)
-            + qcurve((470, 400), (560, 395), (640, 430), dy=5)[1:]
-            + [(640, -200), (175, -200)]
-        ]
-    },
 }
+
+
+THROAT = {"sneaker-low": 508, "sneaker-high": 445, "sneaker-slip": 600}
+
+
+def model_pieces(name: str, info: dict) -> list[Piece]:
+    if name.startswith("sneaker"):
+        return shoe_pieces(info["sides"]["out"], THROAT[name])
+    opening = OPENINGS[name]
+    front, back = build(name, info["sides"], PROFILES[name], opening)
+    front.side, back.side = False, True
+    pieces = [front, back]
+    if opening.get("hood"):
+        pieces += hood_pieces()
+    return pieces
 
 
 def main() -> None:
@@ -652,9 +928,11 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     print(f"{'model':16} {'verts':>6} {'tris':>6} {'size':>8}")
     for name, info in outlines.items():
-        model = build(name, info["sides"], PROFILES[name], OPENINGS[name])
-        size = write_glb(OUT_DIR / f"{name}.glb", name, model["prims"])
-        print(f"{name:16} {model['verts']:6d} {model['tris']:6d} {size / 1024:7.0f}K")
+        prims = assemble(model_pieces(name, info))
+        size = write_glb(OUT_DIR / f"{name}.glb", name, prims)
+        verts = sum(len(p["pos"]) for p in prims)
+        tris = sum(len(p["idx"]) for p in prims)
+        print(f"{name:16} {verts:6d} {tris:6d} {size / 1024:7.0f}K")
 
 
 if __name__ == "__main__":
