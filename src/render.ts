@@ -242,6 +242,7 @@ export function renderTo(g: CanvasRenderingContext2D, k: number, o: RenderOption
     g.fill(d.clip);
     g.restore();
   }
+  garment();
   for (const p of d.parts) {
     g.fillStyle = p.dark ? darken(cols[p.key], p.dark) : cols[p.key];
     g.fill(p.path);
@@ -265,7 +266,7 @@ export function renderTo(g: CanvasRenderingContext2D, k: number, o: RenderOption
   g.save();
   g.lineJoin = 'round';
   g.lineWidth = 2.4;
-  g.strokeStyle = o.flat ? 'rgba(0,0,0,.2)' : 'rgba(0,0,0,.34)';
+  g.strokeStyle = o.flat ? 'rgba(0,0,0,.12)' : 'rgba(0,0,0,.34)';
   d.parts.forEach((p) => g.stroke(p.path));
   d.detail(g);
   g.restore();

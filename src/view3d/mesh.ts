@@ -3,11 +3,24 @@
 // and two surfaces (front and back) are joined along the outline.
 import { S, ctx2d, mkC } from '../core/util.js';
 
+/**
+ * How a silhouette is inflated. Each point gets an elliptical cross-section whose width is the
+ * local half-width of the shape (the distance to the edge at the nearest ridge), so thin parts
+ * become round tubes and wide parts become flatter, oval bodies.
+ */
 export interface InflateProfile {
-  D1: number;
-  H1: number;
-  D2: number;
-  H2: number;
+  /** depth-to-width ratio of the cross-section for thin parts (sleeves, laces) */
+  roundThin: number;
+  /** depth-to-width ratio for wide parts (torso) */
+  roundWide: number;
+  /** local radius at which the ratio starts moving from thin to wide */
+  rThin: number;
+  /** local radius at which the wide ratio is reached */
+  rWide: number;
+  /** soft cap on half-thickness, in editor units */
+  maxHalf: number;
+  /** optional flat slab, e.g. a sneaker sole: rows y0..y1 get a constant half-thickness with rounded edges */
+  sole?: { y0: number; y1: number; half: number; edge: number };
 }
 
 export interface SideMesh {
@@ -82,9 +95,25 @@ export function signedDistance(mask: Path2D, R = 256): (x: number, y: number) =>
   };
 }
 
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Soft cap: identity up to 80% of max, then eases towards max. */
+const softCap = (h: number, max: number) =>
+  h <= 0.8 * max ? h : max - 0.2 * max * Math.exp(-(h - 0.8 * max) / (0.2 * max));
+
 export function inflate(mask: Path2D, prof: InflateProfile): [SideMesh, SideMesh] {
-  const sample = signedDistance(mask);
-  const G = 128;
+  const sample = signedDistance(mask, 384);
+  const grad = (x: number, y: number): [number, number] => {
+    const gx = sample(x + 2, y) - sample(x - 2, y);
+    const gy = sample(x, y + 2) - sample(x, y - 2);
+    const l = Math.hypot(gx, gy) || 1;
+    return [gx / l, gy / l];
+  };
+
+  const G = 176;
   const step = S / G;
   const W = G + 1;
   const sd = new Float32Array(W * W);
@@ -101,46 +130,135 @@ export function inflate(mask: Path2D, prof: InflateProfile): [SideMesh, SideMesh
       }
     }
 
-  const height = (dd: number) => {
-    const t1 = Math.min(dd / prof.D1, 1);
-    const t2 = Math.min(dd / prof.D2, 1);
-    return prof.H1 * Math.sqrt(1 - (1 - t1) ** 2) + prof.H2 * t2 * t2 * (3 - 2 * t2);
-  };
-  const remap = new Int32Array(W * W).fill(-1);
-  const xs: number[] = [];
-  const ys: number[] = [];
-  const hs: number[] = [];
+  // Vertex positions: outside points are pulled onto the outline.
+  const xs = new Float32Array(W * W);
+  const ys = new Float32Array(W * W);
+  const dist = new Float32Array(W * W);
   for (let idx = 0; idx < W * W; idx++) {
     if (!used[idx]) continue;
     let x = (idx % W) * step;
     let y = ((idx / W) | 0) * step;
     let s = sd[idx];
-    for (let it = 0; it < 3 && s < 0; it++) {
-      const gx = sample(x + 2, y) - sample(x - 2, y);
-      const gy = sample(x, y + 2) - sample(x, y - 2);
-      const l = Math.hypot(gx, gy) || 1;
-      x -= (gx / l) * s;
-      y -= (gy / l) * s;
+    for (let it = 0; it < 4 && s < 0; it++) {
+      const [gx, gy] = grad(x, y);
+      x -= gx * s;
+      y -= gy * s;
       s = sample(x, y);
     }
-    remap[idx] = xs.length;
-    xs.push(x);
-    ys.push(y);
-    hs.push(height(Math.max(0, s)));
+    xs[idx] = x;
+    ys[idx] = y;
+    dist[idx] = Math.max(0, sd[idx] > 0 ? sd[idx] : 0);
   }
 
-  const nv = xs.length;
+  // Local radius: climb the distance field to the ridge (medial axis), then smooth.
+  let rad = new Float32Array(W * W);
+  for (let idx = 0; idx < W * W; idx++) {
+    if (!used[idx]) continue;
+    let x = xs[idx];
+    let y = ys[idx];
+    let d = Math.max(0, sample(x, y));
+    for (let k = 0; k < 160; k++) {
+      const [gx, gy] = grad(x, y);
+      const nx = x + gx * 3;
+      const ny = y + gy * 3;
+      const nd = sample(nx, ny);
+      if (nd <= d + 0.05) break;
+      x = nx;
+      y = ny;
+      d = nd;
+    }
+    rad[idx] = Math.max(d, 4);
+  }
+  for (let pass = 0; pass < 36; pass++) {
+    const next = rad.slice();
+    for (let idx = 0; idx < W * W; idx++) {
+      if (!used[idx]) continue;
+      let sum = rad[idx] * 2;
+      let n = 2;
+      for (const nb of [idx - 1, idx + 1, idx - W, idx + W])
+        if (nb >= 0 && nb < W * W && used[nb]) {
+          sum += rad[nb];
+          n++;
+        }
+      next[idx] = sum / n;
+    }
+    rad = next;
+  }
+
+  // Height and an analytic normal from the cross-section (smooth shading even on a coarse grid).
+  const remap = new Int32Array(W * W).fill(-1);
+  const vx: number[] = [];
+  const vy: number[] = [];
+  const vh: number[] = [];
+  const an: number[] = []; // analytic normal: lateral (towards the edge), z, blend weight
+  const lat: number[] = []; // lateral direction in editor coordinates
+  const hg = new Float32Array(W * W);
+  const wg = new Float32Array(W * W);
+  for (let idx = 0; idx < W * W; idx++) {
+    if (!used[idx]) continue;
+    const dd = dist[idx];
+    const R = Math.max(rad[idx], dd + 0.5);
+    const k = prof.roundThin + (prof.roundWide - prof.roundThin) * smoothstep(prof.rThin, prof.rWide, R);
+    const u = R - dd; // distance from the cross-section centre towards the edge
+    const zc = Math.sqrt(Math.max(0, R * R - u * u));
+    let h = softCap(k * zc, prof.maxHalf);
+    // ellipse normal ∝ (u / R², z / (kR)²)
+    let nl = u / (R * R);
+    let nz = (k * zc) / (k * R) ** 2;
+    if (prof.sole) {
+      const { y0, y1, half, edge } = prof.sole;
+      const w = smoothstep(y0 - 20, y0 + 6, ys[idx]) * (1 - smoothstep(y1, y1 + 10, ys[idx]));
+      const t = Math.min(dd / edge, 1);
+      const hs = half * Math.sqrt(1 - (1 - t) ** 2) * w;
+      if (hs > h) {
+        h = hs;
+        const e = Math.max(0, edge - dd);
+        nl = e / edge;
+        nz = Math.sqrt(Math.max(0, 1 - nl * nl));
+      }
+    }
+    const l = Math.hypot(nl, nz) || 1;
+    const [gx, gy] = grad(xs[idx], ys[idx]);
+    remap[idx] = vx.length;
+    vx.push(xs[idx]);
+    vy.push(ys[idx]);
+    vh.push(h);
+    hg[idx] = h;
+    wg[idx] = smoothstep(0.25, 0.7, dd / R);
+    an.push(nl / l, nz / l, smoothstep(0.35, 0.85, dd / R));
+    lat.push(-gx, -gy);
+  }
+
+  // Relax the interior heights to remove creases along the medial axis; the rounded edges stay fixed.
+  for (let pass = 0; pass < 14; pass++) {
+    const next = hg.slice();
+    for (let idx = 0; idx < W * W; idx++) {
+      if (!used[idx] || !wg[idx]) continue;
+      let sum = 0;
+      let n = 0;
+      for (const nb of [idx - 1, idx + 1, idx - W, idx + W])
+        if (nb >= 0 && nb < W * W && used[nb]) {
+          sum += hg[nb];
+          n++;
+        }
+      if (n) next[idx] = hg[idx] + (sum / n - hg[idx]) * 0.8 * wg[idx];
+    }
+    hg.set(next);
+  }
+  for (let idx = 0; idx < W * W; idx++) if (remap[idx] >= 0) vh[remap[idx]] = hg[idx];
+
+  const nv = vx.length;
   const side = (back: boolean): SideMesh => {
     const pos = new Float32Array(nv * 3);
     const uv = new Float32Array(nv * 2);
     const nor = new Float32Array(nv * 3);
     const ind = new Uint16Array(cells.length * 6);
     for (let i = 0; i < nv; i++) {
-      pos[i * 3] = (xs[i] - 500) / 500;
-      pos[i * 3 + 1] = (500 - ys[i]) / 500;
-      pos[i * 3 + 2] = (back ? -hs[i] : hs[i]) / 500;
-      uv[i * 2] = back ? (S - xs[i]) / S : xs[i] / S;
-      uv[i * 2 + 1] = 1 - ys[i] / S;
+      pos[i * 3] = (vx[i] - 500) / 500;
+      pos[i * 3 + 1] = (500 - vy[i]) / 500;
+      pos[i * 3 + 2] = (back ? -vh[i] : vh[i]) / 500;
+      uv[i * 2] = back ? (S - vx[i]) / S : vx[i] / S;
+      uv[i * 2 + 1] = 1 - vy[i] / S;
     }
     let o = 0;
     for (const a of cells) {
@@ -153,6 +271,20 @@ export function inflate(mask: Path2D, prof: InflateProfile): [SideMesh, SideMesh
       o += 6;
     }
     computeNormals(pos, ind, nor);
+    // Blend face normals (interior) with analytic cross-section normals (towards the edges).
+    for (let i = 0; i < nv; i++) {
+      const w = an[i * 3 + 2];
+      const ax = lat[i * 2] * an[i * 3];
+      const ay = -lat[i * 2 + 1] * an[i * 3];
+      const az = (back ? -1 : 1) * an[i * 3 + 1];
+      const x = nor[i * 3] * w + ax * (1 - w);
+      const y = nor[i * 3 + 1] * w + ay * (1 - w);
+      const z = nor[i * 3 + 2] * w + az * (1 - w);
+      const l = Math.hypot(x, y, z) || 1;
+      nor[i * 3] = x / l;
+      nor[i * 3 + 1] = y / l;
+      nor[i * 3 + 2] = z / l;
+    }
     return { pos, nor, uv, ind };
   };
   return [side(false), side(true)];

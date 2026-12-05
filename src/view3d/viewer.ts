@@ -41,6 +41,19 @@ void main(){
   gl_FragColor = vec4(c * light + rim, 1.0);
 }`;
 
+const SHADOW_VERTEX = `
+attribute vec3 p; attribute vec2 t; uniform mat4 mvp; varying vec2 vt;
+void main(){ vt = t; gl_Position = mvp * vec4(p, 1.0); }`;
+
+const SHADOW_FRAGMENT = `
+precision mediump float;
+varying vec2 vt;
+void main(){
+  float r = length(vt * 2.0 - 1.0);
+  float a = 0.32 * (1.0 - smoothstep(0.1, 1.0, r));
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+}`;
+
 interface GpuMesh {
   data: SideMesh;
   pos: WebGLBuffer;
@@ -60,8 +73,9 @@ export class Viewer {
     tex: WebGLUniformLocation | null;
   };
   private readonly textures: WebGLTexture[];
-  private readonly meshes = new Map<string, GpuMesh[]>();
-  private current: GpuMesh[] | null = null;
+  private readonly shadowProg: WebGLProgram;
+  private readonly meshes = new Map<string, { sides: GpuMesh[]; floor: WebGLBuffer | null }>();
+  private current: { sides: GpuMesh[]; floor: WebGLBuffer | null } | null = null;
   private readonly cam = { yaw: 0.45, pitch: 0.12, dist: 3.1, fov: (35 * Math.PI) / 180 };
   private anim = 0;
 
@@ -94,13 +108,18 @@ export class Viewer {
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
       return s;
     };
-    const prog = gl.createProgram();
-    if (!prog) throw new Error('program');
-    gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERTEX));
-    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAGMENT));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link');
+    const program = (vs: string, fs: string) => {
+      const p = gl.createProgram();
+      if (!p) throw new Error('program');
+      gl.attachShader(p, shader(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link');
+      return p;
+    };
+    const prog = program(VERTEX, FRAGMENT);
     this.prog = prog;
+    this.shadowProg = program(SHADOW_VERTEX, SHADOW_FRAGMENT);
     this.attr = {
       p: gl.getAttribLocation(prog, 'p'),
       n: gl.getAttribLocation(prog, 'n'),
@@ -131,14 +150,44 @@ export class Viewer {
     this.bindControls();
   }
 
-  /** Uses a cached mesh for `key`, building it on first use. */
-  setModel(key: string, build: () => [SideMesh, SideMesh]): void {
+  /** Uses a cached mesh for `key`, building it on first use. `floor` adds a soft contact shadow. */
+  setModel(key: string, build: () => [SideMesh, SideMesh], floor = false): void {
     let m = this.meshes.get(key);
     if (!m) {
-      m = build().map((data) => this.upload(data));
+      const data = build();
+      m = { sides: data.map((d) => this.upload(d)), floor: floor ? this.floorQuad(data[0]) : null };
       this.meshes.set(key, m);
     }
     this.current = m;
+  }
+
+  /** A quad under the model, sized to its footprint, for the contact shadow. */
+  private floorQuad(front: SideMesh): WebGLBuffer {
+    const p = front.pos;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let z1 = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      x0 = Math.min(x0, p[i]);
+      x1 = Math.max(x1, p[i]);
+      y0 = Math.min(y0, p[i + 1]);
+      z1 = Math.max(z1, p[i + 2]);
+    }
+    const y = y0 - 0.004;
+    const z = z1 * 1.6 + 0.06;
+    const xa = x0 - 0.08;
+    const xb = x1 + 0.08;
+    const gl = this.gl;
+    const b = gl.createBuffer();
+    if (!b) throw new Error('buffer');
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([xa, y, -z, 0, 0, xb, y, -z, 1, 0, xa, y, z, 0, 1, xb, y, z, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+    return b;
   }
 
   private upload(data: SideMesh): GpuMesh {
@@ -191,11 +240,30 @@ export class Viewer {
       perspective(cam.fov, this.canvas.width / this.canvas.height, 0.1, 20),
       multiply(translation(0, 0, -cam.dist), toMat4(r)),
     );
+    if (this.current.floor) {
+      gl.useProgram(this.shadowProg);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.shadowProg, 'mvp'), false, mvp);
+      const lp = gl.getAttribLocation(this.shadowProg, 'p');
+      const lt = gl.getAttribLocation(this.shadowProg, 't');
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.current.floor);
+      gl.enableVertexAttribArray(lp);
+      gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(lt);
+      gl.vertexAttribPointer(lt, 2, gl.FLOAT, false, 20, 12);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disableVertexAttribArray(lt);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.prog);
+    }
     gl.uniformMatrix4fv(this.uni.mvp, false, mvp);
     gl.uniformMatrix3fv(this.uni.nm, false, toNormalMatrix(r));
     gl.uniform1i(this.uni.tex, 0);
     gl.activeTexture(gl.TEXTURE0);
-    this.current.forEach((m, i) => {
+    this.current.sides.forEach((m, i) => {
       gl.bindTexture(gl.TEXTURE_2D, this.textures[i]);
       const attrib = (loc: number, buf: WebGLBuffer, size: number) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -223,7 +291,7 @@ export class Viewer {
     const d = applyTranspose(r, [nx * t * (rc.width / rc.height), ny * t, -1]);
     let best: Hit | null = null;
     let bestT = Infinity;
-    this.current.forEach(({ data }, side) => {
+    this.current.sides.forEach(({ data }, side) => {
       const P = data.pos;
       const I = data.ind;
       for (let q = 0; q < I.length; q += 3) {

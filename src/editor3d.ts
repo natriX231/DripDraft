@@ -10,9 +10,16 @@ import { inflate, type InflateProfile } from './view3d/mesh.js';
 import { Viewer } from './view3d/viewer.js';
 
 const PROFILES: Record<GarmentId, InflateProfile> = {
-  tee: { D1: 40, H1: 24, D2: 280, H2: 105 },
-  hoodie: { D1: 46, H1: 28, D2: 300, H2: 118 },
-  sneaker: { D1: 60, H1: 42, D2: 170, H2: 78 },
+  tee: { roundThin: 0.95, roundWide: 0.44, rThin: 70, rWide: 240, maxHalf: 118 },
+  hoodie: { roundThin: 0.95, roundWide: 0.46, rThin: 75, rWide: 250, maxHalf: 132 },
+  sneaker: {
+    roundThin: 0.9,
+    roundWide: 0.82,
+    rThin: 60,
+    rWide: 200,
+    maxHalf: 135,
+    sole: { y0: 592, y1: 716, half: 138, edge: 24 },
+  },
 };
 
 const TEX = 1024;
@@ -73,6 +80,7 @@ function drawSideTexture(i: number): void {
   renderTo(g, TEX / 1000, { flat: true, sel: sides[i] === keep && st.tool === 'select' });
   st.side = keep;
   // Bleed the edge colours outwards so texture filtering never samples transparent pixels.
+  g.setTransform(1, 0, 0, 1, 0, 0);
   const sg = ctx2d(scratch);
   sg.clearRect(0, 0, TEX, TEX);
   sg.drawImage(c, 0, 0);
@@ -87,8 +95,10 @@ export function render3d(): void {
   if (!viewer || !isGarment(st.prod)) return;
   const prod = st.prod;
   const sides = PRODUCTS[prod].sides;
-  viewer.setModel(`${prod}-${st.types[prod]}`, () =>
-    inflate(join([clipOf(sides[0]), clipOf(sides[1])]), PROFILES[prod]),
+  viewer.setModel(
+    `${prod}-${st.types[prod]}`,
+    () => inflate(join([clipOf(sides[0]), clipOf(sides[1])]), PROFILES[prod]),
+    prod === 'sneaker',
   );
   if (rt.dirty3) {
     drawSideTexture(0);
