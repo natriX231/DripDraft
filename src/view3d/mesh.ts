@@ -28,6 +28,8 @@ export interface SideMesh {
   nor: Float32Array<ArrayBuffer>;
   uv: Float32Array<ArrayBuffer>;
   ind: Uint16Array<ArrayBuffer>;
+  /** baked ambient occlusion, 0..1 (optional; 1 when missing) */
+  ao?: Float32Array<ArrayBuffer>;
 }
 
 /** Felzenszwalb–Huttenlocher exact Euclidean distance transform, in pixels. */

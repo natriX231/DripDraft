@@ -20,25 +20,39 @@ export interface ViewerEvents {
 }
 
 const VERTEX = `
-attribute vec3 p; attribute vec3 n; attribute vec2 t;
+attribute vec3 p; attribute vec3 n; attribute vec2 t; attribute float a;
 uniform mat4 mvp; uniform mat3 nm;
-varying vec3 vn; varying vec2 vt;
-void main(){ vn = nm * n; vt = t; gl_Position = mvp * vec4(p, 1.0); }`;
+varying vec3 vn; varying vec2 vt; varying float va;
+void main(){ vn = nm * n; vt = t; va = a; gl_Position = mvp * vec4(p, 1.0); }`;
 
 const FRAGMENT = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
-varying vec3 vn; varying vec2 vt;
+#endif
+varying vec3 vn; varying vec2 vt; varying float va;
 uniform sampler2D tex;
+float hash(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 q){
+  vec2 i = floor(q); vec2 f = fract(q); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main(){
   vec3 c = texture2D(tex, vt).rgb;
   vec3 N = normalize(vn);
-  if (!gl_FrontFacing) N = -N;
+  bool inside = !gl_FrontFacing;
+  if (inside) N = -N;
   vec3 key = normalize(vec3(-0.45, 0.65, 0.8));
   vec3 fill = normalize(vec3(0.75, 0.15, 0.45));
   float sky = 0.5 + 0.5 * N.y;
-  float light = 0.42 + 0.1 * sky + 0.42 * max(dot(N, key), 0.0) + 0.16 * max(dot(N, fill), 0.0);
-  float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 3.0) * 0.1;
-  gl_FragColor = vec4(c * light + rim, 1.0);
+  float light = 0.40 + 0.12 * sky + 0.42 * max(dot(N, key), 0.0) + 0.16 * max(dot(N, fill), 0.0);
+  // fine knit: two octaves of value noise, a few percent of brightness
+  float knit = 0.6 * noise(vt * vec2(900.0, 1100.0)) + 0.4 * noise(vt * vec2(260.0, 320.0));
+  float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 3.0) * 0.08;
+  vec3 col = c * light * va * (0.965 + 0.07 * knit) + rim * va;
+  if (inside) col *= 0.5;
+  gl_FragColor = vec4(col, 1.0);
 }`;
 
 const SHADOW_VERTEX = `
@@ -60,13 +74,14 @@ interface GpuMesh {
   nor: WebGLBuffer;
   uv: WebGLBuffer;
   ind: WebGLBuffer;
+  ao: WebGLBuffer | null;
   count: number;
 }
 
 export class Viewer {
   private readonly gl: WebGLRenderingContext;
   private readonly prog: WebGLProgram;
-  private readonly attr: { p: number; n: number; t: number };
+  private readonly attr: { p: number; n: number; t: number; a: number };
   private readonly uni: {
     mvp: WebGLUniformLocation | null;
     nm: WebGLUniformLocation | null;
@@ -113,6 +128,7 @@ export class Viewer {
       if (!p) throw new Error('program');
       gl.attachShader(p, shader(gl.VERTEX_SHADER, vs));
       gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+      gl.bindAttribLocation(p, 0, 'p'); // keep position on attribute 0 (always enabled)
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link');
       return p;
@@ -124,6 +140,7 @@ export class Viewer {
       p: gl.getAttribLocation(prog, 'p'),
       n: gl.getAttribLocation(prog, 'n'),
       t: gl.getAttribLocation(prog, 't'),
+      a: gl.getAttribLocation(prog, 'a'),
     };
     this.uni = {
       mvp: gl.getUniformLocation(prog, 'mvp'),
@@ -210,6 +227,7 @@ export class Viewer {
       nor: buffer(data.nor, gl.ARRAY_BUFFER),
       uv: buffer(data.uv, gl.ARRAY_BUFFER),
       ind: buffer(data.ind, gl.ELEMENT_ARRAY_BUFFER),
+      ao: data.ao ? buffer(data.ao, gl.ARRAY_BUFFER) : null,
       count: data.ind.length,
     };
   }
@@ -278,6 +296,13 @@ export class Viewer {
       attrib(this.attr.p, m.pos, 3);
       attrib(this.attr.n, m.nor, 3);
       attrib(this.attr.t, m.uv, 2);
+      if (this.attr.a >= 0) {
+        if (m.ao) attrib(this.attr.a, m.ao, 1);
+        else {
+          gl.disableVertexAttribArray(this.attr.a);
+          gl.vertexAttrib1f(this.attr.a, 1);
+        }
+      }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ind);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
     });

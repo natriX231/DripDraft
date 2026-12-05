@@ -1,7 +1,8 @@
 // Minimal GLB (binary glTF 2.0) reader for garment models.
 // Expects triangle primitives; a material whose name contains "back" is the back surface,
 // everything else is the front. Node transforms are applied, missing normals are computed,
-// and missing UVs are projected from the front and back views like the generated models.
+// missing UVs are projected from the front and back views like the generated models, and
+// COLOR_0 (red channel) is read as baked ambient occlusion.
 import { computeNormals, type SideMesh } from './mesh.js';
 
 interface Accessor {
@@ -10,6 +11,7 @@ interface Accessor {
   componentType: number;
   count: number;
   type: string;
+  normalized?: boolean;
 }
 
 interface Primitive {
@@ -116,7 +118,14 @@ export function parseGLB(buffer: ArrayBuffer): [SideMesh, SideMesh] {
     return out;
   };
 
-  const parts: { back: boolean; pos: number[]; nor: number[] | null; uv: number[] | null; ind: number[] }[] = [];
+  const parts: {
+    back: boolean;
+    pos: number[];
+    nor: number[] | null;
+    uv: number[] | null;
+    ao: number[] | null;
+    ind: number[];
+  }[] = [];
   const visit = (nodeIndex: number, parent: Mat) => {
     const node = gltf.nodes?.[nodeIndex];
     if (!node) return;
@@ -148,8 +157,17 @@ export function parseGLB(buffer: ArrayBuffer): [SideMesh, SideMesh] {
           }
         }
         const uv = prim.attributes.TEXCOORD_0 !== undefined ? Array.from(read(prim.attributes.TEXCOORD_0)) : null;
+        let ao: number[] | null = null;
+        if (prim.attributes.COLOR_0 !== undefined) {
+          const acc = gltf.accessors[prim.attributes.COLOR_0];
+          const comps = COMPONENTS[acc.type] ?? 1;
+          const scale = acc.componentType === 5121 ? 1 / 255 : acc.componentType === 5123 ? 1 / 65535 : 1;
+          const col = read(prim.attributes.COLOR_0);
+          ao = [];
+          for (let i = 0; i < col.length; i += comps) ao.push(col[i] * scale);
+        }
         const ind = prim.indices !== undefined ? Array.from(read(prim.indices)) : [...Array(p.length / 3).keys()];
-        parts.push({ back, pos, nor, uv, ind });
+        parts.push({ back, pos, nor, uv, ao, ind });
       }
     }
     node.children?.forEach((c) => visit(c, m));
@@ -164,6 +182,7 @@ export function parseGLB(buffer: ArrayBuffer): [SideMesh, SideMesh] {
     const nor: number[] = [];
     const uv: number[] = [];
     const ind: number[] = [];
+    const ao: number[] = [];
     let haveNormals = true;
     for (const q of chosen) {
       const base = pos.length / 3;
@@ -177,6 +196,8 @@ export function parseGLB(buffer: ArrayBuffer): [SideMesh, SideMesh] {
         for (let i = 0; i < q.pos.length; i += 3)
           uv.push(back ? (1 - q.pos[i]) / 2 : (q.pos[i] + 1) / 2, (q.pos[i + 1] + 1) / 2);
       }
+      if (q.ao) ao.push(...q.ao);
+      else for (let i = 0; i < q.pos.length / 3; i++) ao.push(1);
       ind.push(...q.ind.map((v) => v + base));
     }
     if (pos.length / 3 > 65535) throw new Error('Model has too many vertices for 16-bit indices');
@@ -185,6 +206,7 @@ export function parseGLB(buffer: ArrayBuffer): [SideMesh, SideMesh] {
       nor: new Float32Array(pos.length),
       uv: new Float32Array(uv),
       ind: new Uint16Array(ind),
+      ao: new Float32Array(ao),
     };
     if (haveNormals) mesh.nor.set(nor);
     else computeNormals(mesh.pos, mesh.ind, mesh.nor);
