@@ -6,7 +6,8 @@ import { PRODUCTS } from './garments/catalog.js';
 import { pointerDown, pointerMove, pointerUp } from './input.js';
 import { objAt, renderTo } from './render.js';
 import { def, hooks, isGarment, req, rt, st } from './state.js';
-import { inflate, type InflateProfile } from './view3d/mesh.js';
+import { parseGLB } from './view3d/gltf.js';
+import { inflate, type InflateProfile, type SideMesh } from './view3d/mesh.js';
 import { Viewer } from './view3d/viewer.js';
 
 const PROFILES: Record<GarmentId, InflateProfile> = {
@@ -91,15 +92,40 @@ function drawSideTexture(i: number): void {
   viewer.setTexture(i, c);
 }
 
+/** Designed models (public/models/*.glb); the generated mesh is the fallback if a file is missing. */
+const models = new Map<string, [SideMesh, SideMesh] | 'loading' | 'failed'>();
+
+function loadModel(key: string): void {
+  if (models.has(key)) return;
+  models.set(key, 'loading');
+  fetch(`models/${key}.glb`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    .then((buf) => {
+      models.set(key, parseGLB(buf));
+      rt.dirty3 = true;
+      req();
+    })
+    .catch(() => {
+      models.set(key, 'failed');
+      req();
+    });
+}
+
 export function render3d(): void {
   if (!viewer || !isGarment(st.prod)) return;
   const prod = st.prod;
   const sides = PRODUCTS[prod].sides;
-  viewer.setModel(
-    `${prod}-${st.types[prod]}`,
-    () => inflate(join([clipOf(sides[0]), clipOf(sides[1])]), PROFILES[prod]),
-    prod === 'sneaker',
-  );
+  const key = `${prod}-${st.types[prod]}`;
+  PRODUCTS[prod].types.forEach((t) => loadModel(`${prod}-${t}`));
+  const model = models.get(key);
+  if (Array.isArray(model)) viewer.setModel(`glb:${key}`, () => model, prod === 'sneaker');
+  else if (model === 'failed')
+    viewer.setModel(
+      `gen:${key}`,
+      () => inflate(join([clipOf(sides[0]), clipOf(sides[1])]), PROFILES[prod]),
+      prod === 'sneaker',
+    );
+  else viewer.clear();
   if (rt.dirty3) {
     drawSideTexture(0);
     drawSideTexture(1);

@@ -161,6 +161,11 @@ export class Viewer {
     this.current = m;
   }
 
+  /** Shows nothing until the next setModel (e.g. while a model file loads). */
+  clear(): void {
+    this.current = null;
+  }
+
   /** A quad under the model, sized to its footprint, for the contact shadow. */
   private floorQuad(front: SideMesh): WebGLBuffer {
     const p = front.pos;
