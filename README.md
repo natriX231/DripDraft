@@ -15,7 +15,7 @@ Written in TypeScript with no runtime dependencies: Canvas 2D for the editor and
 - **Nine brushes:** basic, marker, spray, neon, nib, stitches, rainbow, drips and confetti, plus an eraser and per-part fill.
 - **Stickers and text.** 12 built-in stickers and your own: upload a picture, the background is removed and a white die-cut border is added. Text in six fonts with Cyrillic support and an optional outline. Every object can be moved, rotated, scaled, flipped and reordered.
 - **My photo.** Upload a photo of your own item: the background is cut out, fabric folds show through the design, and the item can be recolored.
-- **3D preview.** Rotate, zoom and paint directly on the model.
+- **3D preview.** Rotate, zoom and paint directly on the model. Each garment has an optimized model (about 5–9 thousand triangles) whose UVs match the 2D views, ready to refine in Blender.
 - **Export.** A 1600×1600 image for social media and a print-ready file of the print area (transparent PNG, up to 2400 px) for print-on-demand services.
 - **Comfort.** Undo and redo, autosave in the browser, keyboard shortcuts, mobile layout, English and Russian interface.
 
@@ -28,7 +28,8 @@ Written in TypeScript with no runtime dependencies: Canvas 2D for the editor and
 
 - **Garments are code.** Each model is a set of vector parts (`Path2D`): body, sleeves, collar, sole and so on. Any part can be recolored, and the design is clipped exactly to the garment. In 2D, depth comes from translucent shading and fold layers blended with `multiply`.
 - **Layers.** Brush strokes live in their own canvas; stickers, text and images are objects with position, scale and rotation. A stroke in progress is drawn into temporary layers and merged when it ends, so the marker does not darken where it overlaps itself and neon glows evenly.
-- **3D without libraries.** The model is built from the same outline as the 2D view. The outline is rasterised and a signed distance field is computed (Felzenszwalb–Huttenlocher). Every point then gets an elliptical cross-section sized by the local half-width of the shape, found by climbing the distance field to its ridge, so sleeves become round tubes and the torso a flatter oval. Interior heights are relaxed to remove creases, normals come from the cross-section for smooth shading at the edges, and sneakers get a flat sole slab and a contact shadow. The 2D views are the textures, so everything drawn shows up in 3D, and a click on the model is ray-cast back to 2D coordinates, so painting and moving stickers work directly on the 3D view.
+- **3D without libraries.** A hand-written WebGL viewer renders the garment with the 2D views as textures, so everything drawn shows up in 3D, and a click on the model is ray-cast back to 2D coordinates, so painting and moving stickers work directly on the 3D view.
+- **Models from the 2D outlines.** `tools/models/build_models.py` turns each outline into a GLB model: a signed distance field of the outline (Felzenszwalb–Huttenlocher), adaptive Poisson-disk sampling and Delaunay triangulation (dense at the edges, sparse inside), round cross-sections sized by the local half-width so sleeves become tubes and the torso an oval, relaxed heights, and procedural folds displaced in depth only, so the silhouette stays the 2D one. The UVs are front and back planar projections that match the editor exactly. If a model file is missing, the viewer builds the same kind of shape at runtime. See [docs/blender.md](docs/blender.md) for editing the models in Blender.
 - **Background removal.** A flood fill from the image edges by background colour, with an adjustable threshold. For item photos a luminance map is also built and multiplied over the design so fabric folds show through the print.
 
 ## Project structure
@@ -50,8 +51,11 @@ src/
   i18n.ts          English and Russian strings
   editor3d.ts      bridge between the editor and the 3D viewer
   garments/        catalog and the tee, hoodie and sneaker models
-  view3d/          WebGL viewer, mesh building, matrix helpers
+  view3d/          WebGL viewer, GLB loader, runtime mesh fallback, matrix helpers
+public/models/     GLB garment models loaded by the 3D view
 scripts/           zero-dependency build and dev server
+tools/models/      model builder (Python), outline export, Blender helper, UV templates
+docs/              screenshots and the Blender guide
 ```
 
 ## Development
@@ -64,6 +68,7 @@ npm run dev        # http://localhost:5173, recompiles on change
 npm run build      # outputs the static site to _site/
 npm run typecheck
 npm run format
+npm run models     # regenerate public/models/*.glb (needs Python 3 with numpy, scipy, Pillow, scikit-image)
 ```
 
 Every push to `main` is type-checked, built and deployed to GitHub Pages by `.github/workflows/deploy.yml`.
@@ -73,7 +78,7 @@ Every push to `main` is type-checked, built and deployed to GitHub Pages by `.gi
 - Accounts, shareable design links and a public gallery.
 - Ordering through a print-on-demand API (Printful or Printify).
 - A shared, moderated sticker library.
-- Garment models made in Blender (glTF) alongside the generated ones.
+- Hand-refined Blender versions of the garment models (cloth folds, fitted shapes).
 
 ## О проекте (RU)
 
