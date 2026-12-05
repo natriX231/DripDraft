@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DripDraft</title>
+<meta name="description" content="DripDraft: браузерный редактор кастома одежды и кроссовок в 2D и 3D.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=Rubik:wght@400;500;700&family=Russo+One&family=Caveat:wght@700&family=Pacifico&family=Press+Start+2P&family=Rubik+Mono+One&display=swap">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="logo">DripDraft</span><span class="tag">прототип</span></div>
+  <div class="views">
+    <div class="seg" id="prods" role="group" aria-label="Вещь">
+      <button data-p="tee">Футболка</button><button data-p="hoodie">Худи</button><button data-p="sneaker">Кроссовок</button><button data-p="photo">Своё фото</button>
+    </div>
+    <div class="seg" id="sides" role="group" aria-label="Сторона"><button data-i="0"></button><button data-i="1"></button></div>
+  </div>
+  <div class="sp"></div>
+  <div class="acts">
+    <button class="ib" id="undo" title="Отменить (Ctrl+Z)" aria-label="Отменить"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button class="ib" id="redo" title="Вернуть (Ctrl+Shift+Z)" aria-label="Вернуть"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <button class="ib" id="clear" title="Очистить сторону" aria-label="Очистить сторону"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+    <button class="btn" id="exp">Экспорт</button>
+    <button class="btn acc" id="real">Хочу в реале</button>
+  </div>
+</header>
+
+<main class="app">
+  <nav class="tools" id="tools" aria-label="Инструменты"></nav>
+  <section class="stage" id="stage" aria-label="Вещь на коврике">
+    <canvas id="cv" aria-label="Холст с вещью"></canvas>
+    <canvas id="gl" hidden aria-label="3D-вид вещи"></canvas>
+    <div class="seg mode" id="mode" role="group" aria-label="Режим просмотра"><button data-m="2d">2D</button><button data-m="3d">3D</button></div>
+    <div class="seg presets" id="presets" role="group" aria-label="Повернуть вещь" hidden><button data-y="0">Перед</button><button data-y="-1.5708">Бок</button><button data-y="3.1416">Спина</button></div>
+    <p class="hint" id="hint"></p>
+    <div class="phe" id="phEmpty" hidden>
+      <div>
+        <h2>Кастом своей вещи</h2>
+        <p class="note">Сфотографируй футболку, худи или кроссовок целиком, лучше на однотонном фоне. Фон вырежется сам, а складки будут ложиться поверх рисунка.</p>
+        <label class="btn acc" for="phFile" style="display:grid;place-items:center;cursor:pointer">Загрузить фото</label>
+        <p class="note">Или перетащи файл сюда</p>
+      </div>
+    </div>
+    <div class="drop" id="drop" hidden>Отпусти файл, чтобы добавить картинку</div>
+  </section>
+  <aside class="panel" id="panel">
+    <section id="secItem">
+      <h3>Модель</h3><div class="chips" id="types"></div>
+      <h3 class="sub">Размер <output id="sizeTxt"></output></h3><div class="chips sizes" id="sizes"></div>
+    </section>
+    <section id="secPhoto"><h3>Фото вещи</h3>
+      <div class="row"><label class="btn ghost" for="phFile" style="display:grid;place-items:center;cursor:pointer">Загрузить другое фото</label></div>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="phCut"> Убирать фон</label>
+      <div id="tolBox"><h3 class="sub">Сила вырезания <output id="tolOut"></output></h3><input type="range" id="tol" min="5" max="120" aria-label="Сила вырезания фона"></div>
+      <label class="chk"><input type="checkbox" id="phShade"> Складки поверх рисунка</label>
+      <p class="note">Если фон вырезался плохо, двигай ползунок. Перекрасить вещь можно «Заливкой», лучше всего это работает на светлых вещах.</p>
+    </section>
+    <section id="secBrush"><h3>Кисть</h3><div class="brs" id="brs"></div></section>
+    <section id="secColor"><h3>Цвет</h3><div class="sw" id="sw"></div></section>
+    <section id="secSize"><h3>Толщина <output id="sizeOut"></output></h3><input type="range" id="size" min="2" max="80" aria-label="Толщина кисти"></section>
+    <section id="secParts"><h3>Части вещи</h3><p class="note" style="margin-bottom:10px">Нажми на часть прямо на вещи или здесь, и она станет выбранного цвета.</p><div class="chips" id="parts"></div></section>
+    <section id="secStk"><h3>Наклейки</h3><div class="stk" id="stk"></div>
+      <h3 class="sub">Мои наклейки</h3>
+      <div class="opts"><label class="chk"><input type="checkbox" id="myBg" checked> Убрать фон</label><label class="chk"><input type="checkbox" id="myOl" checked> Белая обводка</label></div>
+      <div class="stk" id="my"></div>
+      <input type="file" id="myFile" accept="image/*" hidden>
+      <p class="note" style="margin-top:8px">Загрузи картинку, и она станет наклейкой. Свои наклейки хранятся в этом браузере и работают на любой вещи.</p>
+    </section>
+    <section id="secImg"><h3>Своя картинка</h3>
+      <label class="upl" for="file"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h18v14H3z"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg><b>Выбери файл или перетащи его на вещь</b><span class="note">PNG с прозрачным фоном смотрится лучше всего</span></label>
+      <input type="file" id="file" accept="image/*" hidden>
+    </section>
+    <section id="secText"><h3>Текст</h3><p class="note">Нажми на вещь там, где нужна надпись. Потом её можно двигать, крутить и менять шрифт.</p></section>
+    <section id="secSel"><h3>Выделено</h3>
+      <div class="fld" id="txtBox">
+        <textarea id="txt" aria-label="Текст надписи"></textarea>
+        <select id="font" aria-label="Шрифт"></select>
+        <label class="chk"><input type="checkbox" id="ol"> Обводка</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost" id="dup">Копия</button><button class="btn ghost" id="flip">Отразить</button>
+        <button class="btn ghost" id="up">Выше</button><button class="btn ghost" id="down">Ниже</button>
+        <button class="btn acc" id="del">Удалить</button>
+      </div>
+    </section>
+    <section id="secSelNote"><h3>Выбор</h3><p class="note">Нажми на наклейку, надпись или картинку на вещи, чтобы двигать её. Угол меняет размер, кружок сверху поворачивает.</p></section>
+    <footer class="pf">
+      <label class="chk" id="paBox"><input type="checkbox" id="pa"> Показывать зону печати</label>
+      <p class="note">При первом открытии показан пример дизайна. «Очистить» убирает всё с текущей стороны, «Отменить» возвращает.</p>
+    </footer>
+  </aside>
+</main>
+<input type="file" id="phFile" accept="image/*" hidden>
+
+<div class="modal" id="mExp" hidden role="dialog" aria-modal="true" aria-labelledby="expT">
+  <div class="card">
+    <div class="mh"><h2 id="expT">Экспорт</h2><button class="ib" data-close aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="seg" id="expMode"><button data-m="pic">Картинка</button><button data-m="print">Файл для печати</button></div>
+    <img id="expImg" alt="Готовый дизайн">
+    <p class="note" id="expNote"></p>
+    <div class="row" style="align-items:center"><label class="chk" id="bgBox"><input type="checkbox" id="expBg" checked> С фоном коврика</label><span class="sp"></span><button class="btn" id="dl" hidden>Скачать PNG</button></div>
+  </div>
+</div>
+<div class="modal" id="mReal" hidden role="dialog" aria-modal="true" aria-labelledby="realT">
+  <div class="card">
+    <div class="mh"><h2 id="realT">Заказ печати: следующий этап</h2><button class="ib" data-close aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p class="sum" id="realSum"></p>
+    <ol class="steps">
+      <li>Человек делает дизайн здесь и выбирает модель и размер.</li>
+      <li>Платит на сайте.</li>
+      <li>Сайт сам отправляет файл для печати и размер в сервис печати по запросу (Printful или Printify).</li>
+      <li>Сервис печатает вещь и отправляет её покупателю. Склад не нужен, тебе остаётся наценка.</li>
+    </ol>
+    <p class="note">Сейчас это прототип, и кнопка ничего не заказывает. Как выглядит файл для печати, можно посмотреть в «Экспорте» на вкладке «Файл для печати».</p>
+    <button class="btn" data-close>Понятно</button>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/view3d.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
