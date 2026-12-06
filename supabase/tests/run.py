@@ -54,9 +54,10 @@ class Db:
             cmd = ["runuser", "-u", "postgres", "--", *cmd]
         subprocess.run(cmd, check=True, capture_output=True)
 
-    def psql(self, sql: str) -> subprocess.CompletedProcess:
+    def psql(self, sql: str, verbose: bool = False) -> subprocess.CompletedProcess:
         return subprocess.run(
             [os.path.join(PG_BIN, "psql"), "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1",
+             *(["-v", "VERBOSITY=verbose"] if verbose else []),
              "-h", str(self.dir), "-U", "postgres", "-d", "postgres", "-c", sql],
             capture_output=True, text=True,
         )

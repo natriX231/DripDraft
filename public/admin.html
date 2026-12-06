@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>DripDraft admin</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: __API_ORIGIN__; font-src 'self'; connect-src 'self' __API_ORIGIN__; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/fonts.css" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body class="admin">
+    <header class="top">
+      <div class="brand"><span class="logo">DripDraft</span><span class="tag">admin</span></div>
+      <div class="sp"></div>
+      <div class="acts">
+        <span class="note" id="who"></span>
+        <a class="btn ghost label-btn" href="./">Editor</a>
+        <button class="btn ghost" id="out" hidden>Sign out</button>
+      </div>
+    </header>
+
+    <main class="adm">
+      <section class="gate" id="gate" hidden>
+        <div class="card">
+          <h2>Admin sign-in</h2>
+          <p class="note" id="gateNote">Sign in with the email of an admin account. We email you a sign-in link.</p>
+          <form class="stack" id="gateForm">
+            <label class="field"
+              ><span>Email</span> <input type="email" id="gateEmail" required autocomplete="email" maxlength="254"
+            /></label>
+            <button class="btn acc" id="gateSend">Email me a sign-in link</button>
+          </form>
+          <p class="sum" id="gateMsg" hidden></p>
+        </div>
+      </section>
+
+      <div id="panel" hidden>
+        <nav class="seg tabs" id="tabs" role="tablist">
+          <button data-tab="overview">Overview</button><button data-tab="users">Users</button
+          ><button data-tab="moderation">Moderation</button><button data-tab="orders">Orders</button
+          ><button data-tab="catalog">Catalog</button><button data-tab="audit">Audit log</button>
+        </nav>
+
+        <section class="tab" id="tab-overview">
+          <div class="cards" id="stats"></div>
+        </section>
+
+        <section class="tab" id="tab-users" hidden>
+          <form class="row center-y" id="userSearch">
+            <input type="search" id="userQ" placeholder="Search by email or name" maxlength="100" />
+            <button class="btn">Search</button>
+          </form>
+          <div class="tbl"><table id="users"></table></div>
+        </section>
+
+        <section class="tab" id="tab-moderation" hidden>
+          <h3>Designs waiting for review</h3>
+          <div class="grid" id="modDesigns"></div>
+          <h3>Stickers waiting for review</h3>
+          <div class="grid" id="modStickers"></div>
+          <h3>In the gallery</h3>
+          <div class="grid" id="modApproved"></div>
+        </section>
+
+        <section class="tab" id="tab-orders" hidden>
+          <div class="row center-y">
+            <label class="field inline"
+              ><span>Status</span>
+              <select id="orderFilter">
+                <option value="">All</option>
+                <option value="new">new</option>
+                <option value="in_review">in review</option>
+                <option value="sent_to_print">sent to print</option>
+                <option value="shipped">shipped</option>
+                <option value="done">done</option>
+                <option value="cancelled">cancelled</option>
+              </select></label
+            >
+          </div>
+          <div class="tbl"><table id="orders"></table></div>
+        </section>
+
+        <section class="tab" id="tab-catalog" hidden>
+          <p class="note">
+            Premium models and packs. Files go to the private "premium" storage bucket; a premium file is served only to
+            Pro users.
+          </p>
+          <div class="tbl"><table id="catalog"></table></div>
+          <form class="row center-y" id="catForm">
+            <input type="text" id="catId" placeholder="id, e.g. model:cap" required maxlength="64" />
+            <select id="catKind">
+              <option value="model">model</option>
+              <option value="sticker_pack">sticker pack</option>
+              <option value="brush_pack">brush pack</option>
+              <option value="feature">feature</option>
+            </select>
+            <input type="text" id="catTitle" placeholder="Title" required maxlength="80" />
+            <label class="chk"><input type="checkbox" id="catPremium" checked /> premium</label>
+            <button class="btn">Add</button>
+          </form>
+        </section>
+
+        <section class="tab" id="tab-audit" hidden>
+          <div class="tbl"><table id="audit"></table></div>
+        </section>
+      </div>
+    </main>
+    <div class="toast" id="toast" hidden role="status"></div>
+    <script type="module" src="js/admin/main.js"></script>
+  </body>
+</html>

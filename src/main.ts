@@ -8,6 +8,7 @@ import { FONTS, renderTo } from './render.js';
 import { cleanStickers } from './sanitize.js';
 import { hooks, loadSample, loadState, readSavedState, readSavedStickers, req, rt, serialize, st } from './state.js';
 import { applyLanguage, bindUI, buildStickerThumbs, renderMyStickers, syncUI, toast } from './ui.js';
+import { startCloud } from './cloud/ui.js';
 
 declare global {
   interface Window {
@@ -93,6 +94,7 @@ function start(data: unknown): void {
     });
   new ResizeObserver(fit).observe(stage);
   fit();
+  void startCloud(toast);
   Promise.all(Object.entries(FONTS).map(([name, w]) => document.fonts.load(`${w} 80px "${name}"`, 'WOW Abc Ыж')))
     .then(() => {
       buildStickerThumbs();

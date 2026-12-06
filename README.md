@@ -18,6 +18,7 @@ Written in TypeScript with no runtime dependencies: Canvas 2D for the editor and
 - **3D preview.** Rotate, zoom and paint directly on the model. Each garment has an optimized model (about 5–15 thousand triangles) with open neck, hem and cuffs, a real 3D hood and lofted sneakers, folds, baked shading and UVs that match the 2D views, ready to refine in Blender.
 - **Export.** A 1600×1600 image for social media and a print-ready file of the print area (transparent PNG, up to 2400 px) for print-on-demand services.
 - **Comfort.** Undo and redo, autosave in the browser, keyboard shortcuts, mobile layout, English and Russian interface.
+- **Accounts (beta).** Sign in with an email link, save designs to your account, share them by link or publish them to a moderated gallery, and send print requests. An admin panel manages users, Pro plans, moderation, orders and the premium catalog. Runs on Supabase; see [docs/backend.md](docs/backend.md).
 - **Private and locked down.** No accounts, cookies or trackers; fonts are self-hosted, so the page talks to no other site. A strict Content-Security-Policy, validated uploads and saved data, and a pinned, least-privilege build pipeline. See [docs/security.md](docs/security.md).
 
 | 3D preview | Nine brush types |
@@ -51,6 +52,8 @@ src/
   exporter.ts      export dialog and downloads
   i18n.ts          English and Russian strings
   sanitize.ts      validation of saved and loaded designs
+  cloud/           Supabase client, saved designs, sharing, orders and the account UI
+  admin/           admin panel (public/admin.html)
   fonts.ts         fonts available for text
   editor3d.ts      bridge between the editor and the 3D viewer
   garments/        catalog and the tee, hoodie and sneaker models

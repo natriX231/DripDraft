@@ -51,6 +51,12 @@
         <button class="ib" id="clear" data-i18n-title="act.clear">
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
         </button>
+        <button class="ib" id="acct" hidden data-i18n-title="acct.open">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+          </svg>
+        </button>
         <button class="btn" id="exp" data-i18n="act.export">Export</button>
         <button class="btn acc" id="real" data-i18n="act.real">Get it made</button>
       </div>
@@ -220,7 +226,89 @@
           <li data-i18n="real.s4"></li>
         </ol>
         <p class="note" data-i18n="real.note"></p>
+        <div class="order" id="orderBox" hidden>
+          <h3 data-i18n="order.title">Request a print</h3>
+          <label class="field"
+            ><span data-i18n="order.qty">Quantity</span> <input type="number" id="oQty" min="1" max="20" value="1"
+          /></label>
+          <label class="field"
+            ><span data-i18n="order.note">Note for us (optional)</span>
+            <textarea id="oNote" maxlength="500" rows="3"></textarea>
+          </label>
+          <p class="note" data-i18n="order.how"></p>
+          <button class="btn acc" id="oSend" data-i18n="order.send">Send the request</button>
+        </div>
+        <button class="btn acc" id="oSignIn" hidden data-i18n="order.signIn">Sign in to order</button>
         <button class="btn" data-close data-i18n="real.ok">Got it</button>
+      </div>
+    </div>
+    <div class="modal" id="mAuth" hidden role="dialog" aria-modal="true" aria-labelledby="authT">
+      <div class="card">
+        <div class="mh">
+          <h2 id="authT" data-i18n="auth.title">Sign in</h2>
+          <button class="ib" data-close data-i18n-title="aria.close">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="note" data-i18n="auth.note"></p>
+        <form class="stack" id="authForm">
+          <label class="field"
+            ><span data-i18n="auth.email">Email</span>
+            <input type="email" id="authEmail" required autocomplete="email" maxlength="254"
+          /></label>
+          <button class="btn acc" id="authSend" data-i18n="auth.send">Email me a sign-in link</button>
+        </form>
+        <p class="sum" id="authMsg" hidden></p>
+      </div>
+    </div>
+    <div class="modal" id="mAcct" hidden role="dialog" aria-modal="true" aria-labelledby="acctT">
+      <div class="card wide">
+        <div class="mh">
+          <h2 id="acctT" data-i18n="acct.title">My account</h2>
+          <button class="ib" data-close data-i18n-title="aria.close">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="sum"><b id="acctEmail"></b><br /><span id="acctPlan"></span></p>
+        <section class="stack">
+          <h3 data-i18n="cloud.saveTitle">Save the current item</h3>
+          <div class="row center-y">
+            <input type="text" id="saveName" maxlength="80" data-i18n-aria="cloud.name" />
+            <button class="btn acc" id="saveBtn" data-i18n="cloud.save">Save</button
+            ><button class="btn ghost" id="saveNew" hidden data-i18n="cloud.saveNew">Save as new</button>
+          </div>
+        </section>
+        <section class="stack">
+          <h3 data-i18n="cloud.mine">My designs</h3>
+          <ul class="designs" id="designList"></ul>
+          <p class="note" id="designEmpty" hidden data-i18n="cloud.empty"></p>
+        </section>
+        <section class="stack" id="ordersSec" hidden>
+          <h3 data-i18n="order.mine">My print requests</h3>
+          <ul class="orders" id="orderList"></ul>
+        </section>
+        <section class="stack">
+          <h3 data-i18n="acct.settings">Settings</h3>
+          <div class="row center-y">
+            <input type="text" id="acctName" maxlength="40" data-i18n-aria="acct.name" />
+            <button class="btn ghost" id="acctNameSave" data-i18n="acct.nameSave">Save name</button>
+          </div>
+          <p class="note" data-i18n="acct.nameNote"></p>
+          <div class="row">
+            <a class="btn ghost label-btn" id="adminLink" href="admin.html" hidden data-i18n="acct.admin">Admin panel</a
+            ><button class="btn ghost" id="signOut" data-i18n="acct.signOut">Sign out</button
+            ><button class="btn ghost danger" id="acctDelete" data-i18n="acct.delete">Delete account</button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="modal" id="mAsk" hidden role="alertdialog" aria-modal="true" aria-labelledby="askT">
+      <div class="card">
+        <p id="askT"></p>
+        <div class="row">
+          <button class="btn ghost" id="askNo" data-i18n="ask.cancel">Cancel</button
+          ><button class="btn acc" id="askYes" data-i18n="ask.ok">Continue</button>
+        </div>
       </div>
     </div>
     <div class="toast" id="toast" hidden role="status"></div>

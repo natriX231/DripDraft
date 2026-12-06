@@ -134,6 +134,17 @@ export function setPaint(v: View, url: string | null): void {
   im.src = url;
 }
 
+/** Replaces one side's design (objects and paint) and starts its undo history from there. */
+export function replaceView(key: string, objs: Obj[], paintURL: string | null): void {
+  if (!VALID_VIEWS.has(key)) return;
+  const v = view(key);
+  v.objs = objs;
+  setPaint(v, paintURL);
+  v.hist = [snapshot(v, key)];
+  v.fut = [];
+  rt.dirty3 = true;
+}
+
 export function commit(): void {
   rt.dirty3 = true;
   const v = view();

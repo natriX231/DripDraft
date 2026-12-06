@@ -741,6 +741,138 @@ input[type='range'] {
   font-size: 15px;
 }
 
+/* accounts and cloud designs */
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+#acct.on {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+.card.wide {
+  width: min(720px, 100%);
+}
+.card h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.card input[type='text'],
+.card input[type='email'],
+.card input[type='number'],
+.card textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+.row input[type='text'] {
+  flex: 1 1 200px;
+  width: auto;
+}
+.order {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.btn.danger {
+  color: #d1123f;
+}
+.designs,
+.orders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.designs li {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.designs img,
+.designs .ph {
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: var(--mat);
+}
+.designs .meta {
+  display: grid;
+  gap: 6px;
+}
+.designs .t {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.designs .acts2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.designs select,
+.designs .acts2 button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--mute);
+}
+.orders li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.orders button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
 /* small spacing helpers (no inline styles: the CSP forbids them) */
 .mt-6 {
   margin-top: 6px;
@@ -756,4 +888,132 @@ input[type='range'] {
 }
 .center-y {
   align-items: center;
+}
+
+/* admin panel */
+body.admin {
+  min-height: 100%;
+}
+.adm {
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+}
+.adm .gate {
+  display: grid;
+  place-items: center;
+  padding-top: 40px;
+}
+.adm .gate h2 {
+  margin: 0;
+}
+.adm .tabs {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.adm .tab {
+  display: grid;
+  gap: 12px;
+}
+.adm h3 {
+  margin: 8px 0 0;
+}
+.adm input[type='text'],
+.adm input[type='email'],
+.adm input[type='search'],
+.adm select {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.adm input[type='search'] {
+  flex: 1 1 260px;
+}
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+.cards div {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: grid;
+  gap: 4px;
+}
+.cards b {
+  font:
+    700 26px/1.1 Unbounded,
+    Rubik,
+    sans-serif;
+}
+.tbl {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.tbl table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tbl th,
+.tbl td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.tbl th {
+  background: var(--soft);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tbl td button,
+.grid button {
+  min-height: 32px;
+  margin: 0 4px 4px 0;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+.tbl pre {
+  margin: 0;
+  max-width: 360px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.grid > div {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: grid;
+  gap: 6px;
+}
+.grid img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--mat);
 }

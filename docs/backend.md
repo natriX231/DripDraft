@@ -64,17 +64,47 @@ so the last admin cannot be locked out by mistake.
    (With the Supabase CLI: `supabase link` then `supabase db push`.)
 4. **Authentication → Sign In / Providers:** keep Email on (magic link) with email confirmation.
    Google sign-in can be added later; it needs an OAuth client from Google Cloud.
-5. **Authentication → URL Configuration:** Site URL `https://natrix231.github.io/DripDraft/`; add
-   `http://localhost:5173/**` to the redirect URLs for local development.
+5. **Authentication → URL Configuration:** Site URL `https://natrix231.github.io/DripDraft/`; Redirect URLs:
+   `https://natrix231.github.io/DripDraft/**` (the editor and the admin page) and `http://localhost:5173/**` for local
+   development.
 6. **Make yourself admin:** sign in once (or add your user under Authentication → Users), then in the SQL
    Editor:
    ```sql
    update public.profiles set role = 'admin'
    where id = (select id from auth.users where email = 'you@example.com');
    ```
-7. **Settings → API Keys:** the Project URL and the **Publishable key** (`sb_publishable_…`) go into the
-   site's configuration. They are public by design. Never share or commit the **Secret key**
-   (`sb_secret_…`) or the database password.
+7. **Settings → API Keys:** the Project URL and the **Publishable key** (`sb_publishable_…`) go into
+   `site.config.json`. They are public by design. Never share or commit the **Secret key** (`sb_secret_…`) or the
+   database password.
+8. **Before opening sign-up to everyone:** connect your own email sender under Authentication → Emails → SMTP
+   Settings (for example Resend or Brevo). Supabase's built-in sender is for testing: it delivers only to the members
+   of your Supabase organization and only a few emails per hour. Until then the site shows other visitors that
+   accounts are in closed testing.
+
+## The frontend
+
+- `site.config.json` holds the project URL and the publishable key. The build writes them to `config.json` and puts
+  the API origin into the Content-Security-Policy, so the page may talk to exactly this project and nothing else.
+- `src/cloud/client.ts`: a small client without dependencies: email sign-in links (the session tokens arrive in the
+  link's `#fragment`, are checked with the server and removed from the address bar), token refresh, the REST API,
+  database functions and storage uploads.
+- `src/cloud/designs.ts` and `src/cloud/ui.ts`: the account button and card: save the current item (with a preview
+  image), open, rename by saving, delete, share by link or publish to the gallery, print requests and their status,
+  display name, sign-out and account deletion. `?d=<slug>` opens a shared design (validated before it is shown);
+  `?open=<id>` opens a saved design by id (the admin panel uses it for customers' designs).
+- `public/admin.html` and `src/admin/main.ts`: the admin panel: overview, users (Pro, bans, admin rights),
+  moderation of designs and stickers, orders with their status, the premium catalog and the audit log.
+
+## Local development without Supabase
+
+```bash
+python3 supabase/tests/mock_api.py              # a stand-in API on http://localhost:54321
+SUPABASE_URL=http://localhost:54321 SUPABASE_KEY=sb_publishable_test npm run dev
+```
+
+The stand-in runs the real migrations on a throwaway PostgreSQL and executes every request as the anonymous or
+signed-in user, so the security rules behave as in Supabase. Sign-in emails are not sent: the link is at
+`http://localhost:54321/mock/outbox?email=you@example.com`.
 
 ## Testing the rules
 

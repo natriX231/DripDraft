@@ -55,9 +55,9 @@ const buttonFrom = (e: Event) => (e.target as HTMLElement).closest<HTMLButtonEle
 /* ---------- toast ---------- */
 
 let toastTimer = 0;
-export function toast(key: string): void {
+export function toast(key: string, vars: Record<string, string | number> = {}): void {
   const el = $('#toast');
-  el.textContent = t(key);
+  el.textContent = t(key, vars);
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (el.hidden = true), 3600);
