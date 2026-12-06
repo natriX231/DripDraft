@@ -36,8 +36,21 @@ jobs:
         with:
           path: _site
 
+  # security rules of the database (supabase/migrations) against a throwaway PostgreSQL
+  db:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Make sure PostgreSQL is installed
+        run: ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
+      - run: python3 supabase/tests/run.py
+
   deploy:
-    needs: build
+    needs: [build, db]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:

@@ -58,7 +58,8 @@ src/
 public/models/     GLB garment models loaded by the 3D view
 scripts/           zero-dependency build and dev server
 tools/models/      model builder (Python), outline export, Blender helper, UV templates
-docs/              screenshots, the Blender guide and the security notes
+supabase/          database schema with Row Level Security (migrations) and its tests
+docs/              screenshots, the Blender guide, security notes and the backend guide
 ```
 
 ## Development
@@ -72,6 +73,7 @@ npm run build      # outputs the static site to _site/
 npm run typecheck
 npm run format
 npm run models     # regenerate public/models/*.glb (needs Python 3 with numpy, scipy, Pillow, scikit-image)
+python3 supabase/tests/run.py   # database security tests (needs PostgreSQL binaries)
 ```
 
 Every push to `main` is type-checked, built and deployed to GitHub Pages by `.github/workflows/deploy.yml`.
@@ -79,7 +81,7 @@ Every push to `main` is type-checked, built and deployed to GitHub Pages by `.gi
 ## Roadmap
 
 - Accounts, cloud saves, shareable design links and a public gallery.
-- Admin panel and premium features (see the backend rules in [docs/security.md](docs/security.md)).
+- Admin panel and premium features on Supabase: the database schema and its security tests are in `supabase/`, the plan in [docs/backend.md](docs/backend.md).
 - Ordering through a print-on-demand API (Printful or Printify).
 - A shared, moderated sticker library.
 - Hand-refined Blender versions of the garment models (cloth folds, fitted shapes).
