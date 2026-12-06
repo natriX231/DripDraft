@@ -63,8 +63,17 @@ export function toast(key: string): void {
   toastTimer = window.setTimeout(() => (el.hidden = true), 3600);
 }
 
-const imageError = (err: unknown) =>
-  toast(err instanceof ImageError && err.reason === 'not-image' ? 'toast.notImage' : 'toast.decode');
+const IMAGE_ERRORS = { 'not-image': 'toast.notImage', 'too-big': 'toast.tooBig', decode: 'toast.decode' } as const;
+const imageError = (err: unknown) => toast(err instanceof ImageError ? IMAGE_ERRORS[err.reason] : 'toast.decode');
+
+/**
+ * Colours and fonts are applied through the DOM instead of style="" attributes, so the
+ * Content-Security-Policy can forbid inline styles.
+ */
+function applyInlineStyles(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('[data-bg]').forEach((el) => (el.style.background = el.dataset.bg ?? ''));
+  root.querySelectorAll<HTMLElement>('[data-font]').forEach((el) => (el.style.fontFamily = `"${el.dataset.font}"`));
+}
 
 /* ---------- builders ---------- */
 
@@ -75,12 +84,14 @@ function buildLists(): void {
   ).join('');
   $('#sw').innerHTML =
     SWATCHES.map(
-      (c) => `<button data-c="${c}" style="background:${c}" aria-label="${esc(t('sw.color', { c }))}"></button>`,
+      (c) => `<button data-c="${c}" data-bg="${c}" aria-label="${esc(t('sw.color', { c }))}"></button>`,
     ).join('') +
     `<label class="cc" title="${esc(t('sw.custom'))}"><input type="color" id="cc" aria-label="${esc(t('sw.custom'))}"></label>`;
   $('#font').innerHTML = Object.keys(FONTS)
-    .map((f) => `<option value="${f}" style="font-family:'${f}'">${f}</option>`)
+    .map((f) => `<option value="${esc(f)}" data-font="${esc(f)}">${esc(f)}</option>`)
     .join('');
+  applyInlineStyles($('#sw'));
+  applyInlineStyles($('#font'));
   $$('#presets button').forEach((b, i) => (b.dataset.y = String(PRESET_YAW[i])));
   $('#brs').innerHTML = BRUSH_IDS.map(
     (id) => `<button data-b="${id}"><img alt="" src="${brushThumb(id)}">${esc(t(`brush.${id}`))}</button>`,
@@ -256,7 +267,7 @@ export function syncUI(): void {
     const cols = st.colors[prod];
     if (isPhoto)
       $('#parts').innerHTML =
-        `<button data-part="tint"><i style="background:${cols.tint}"></i>${esc(t('part.tint'))}</button>` +
+        `<button data-part="tint"><i data-bg="${esc(cols.tint)}"></i>${esc(t('part.tint'))}</button>` +
         `<button data-part="reset">${esc(t('part.asPhoto'))}</button>`;
     else {
       const keys = [...new Set(d.parts.filter((p) => !p.nofill).map((p) => p.key))];
@@ -264,10 +275,11 @@ export function syncUI(): void {
       $('#parts').innerHTML = keys
         .map(
           (k) =>
-            `<button data-part="${k}"><i style="background:${cols[k]}"></i>${esc(partName(prod, type, k))}</button>`,
+            `<button data-part="${esc(k)}"><i data-bg="${esc(cols[k])}"></i>${esc(partName(prod, type, k))}</button>`,
         )
         .join('');
     }
+    applyInlineStyles($('#parts'));
   }
 
   $<HTMLButtonElement>('#undo').disabled = v.hist.length < 2;

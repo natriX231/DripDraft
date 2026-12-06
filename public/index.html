@@ -8,13 +8,14 @@
       name="description"
       content="DripDraft: a browser-based clothing and sneaker customizer with a 2D editor and a 3D preview."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="css/style.css" />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=Rubik:wght@400;500;700&family=Russo+One&family=Caveat:wght@700&family=Pacifico&family=Press+Start+2P&family=Rubik+Mono+One&display=swap"
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests"
     />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/fonts.css" />
+    <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
     <header class="top">
@@ -89,7 +90,7 @@
           <div class="row">
             <label class="btn ghost label-btn" for="phFile" data-i18n="photo.another">Upload another photo</label>
           </div>
-          <label class="chk" style="margin-top: 6px"
+          <label class="chk mt-6"
             ><input type="checkbox" id="phCut" /> <span data-i18n="photo.cut">Remove background</span></label
           >
           <div id="tolBox">
@@ -115,7 +116,7 @@
         </section>
         <section id="secParts">
           <h3 data-i18n="panel.parts">Item parts</h3>
-          <p class="note" style="margin-bottom: 10px" data-i18n="panel.partsNote"></p>
+          <p class="note mb-10" data-i18n="panel.partsNote"></p>
           <div class="chips" id="parts"></div>
         </section>
         <section id="secStk">
@@ -132,8 +133,8 @@
             >
           </div>
           <div class="stk" id="my"></div>
-          <input type="file" id="myFile" accept="image/*" hidden />
-          <p class="note" style="margin-top: 8px" data-i18n="panel.myNote"></p>
+          <input type="file" id="myFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+          <p class="note mt-8" data-i18n="panel.myNote"></p>
         </section>
         <section id="secImg">
           <h3 data-i18n="panel.image">Your image</h3>
@@ -145,7 +146,7 @@
             ><b data-i18n="panel.imageChoose">Choose a file or drop it on the item</b
             ><span class="note" data-i18n="panel.imageTip"></span
           ></label>
-          <input type="file" id="file" accept="image/*" hidden />
+          <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
         </section>
         <section id="secText">
           <h3 data-i18n="panel.text">Text</h3>
@@ -160,7 +161,7 @@
               ><input type="checkbox" id="ol" /> <span data-i18n="panel.textOutline">Outline</span></label
             >
           </div>
-          <div class="row" style="margin-top: 10px">
+          <div class="row mt-10">
             <button class="btn ghost" id="dup" data-i18n="btn.dup">Duplicate</button
             ><button class="btn ghost" id="flip" data-i18n="btn.flip">Flip</button>
             <button class="btn ghost" id="up" data-i18n="btn.up">Forward</button
@@ -180,7 +181,7 @@
         </footer>
       </aside>
     </main>
-    <input type="file" id="phFile" accept="image/*" hidden />
+    <input type="file" id="phFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
 
     <div class="modal" id="mExp" hidden role="dialog" aria-modal="true" aria-labelledby="expT">
       <div class="card">
@@ -196,7 +197,7 @@
         </div>
         <img id="expImg" alt="" />
         <p class="note" id="expNote"></p>
-        <div class="row" style="align-items: center">
+        <div class="row center-y">
           <label class="chk" id="bgBox"
             ><input type="checkbox" id="expBg" checked /> <span data-i18n="exp.bg">With mat background</span></label
           ><span class="sp"></span><button class="btn" id="dl" hidden data-i18n="exp.download">Download PNG</button>

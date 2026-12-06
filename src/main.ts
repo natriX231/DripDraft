@@ -1,11 +1,11 @@
 // Entry point: wires the modules together, restores the saved design and starts rendering.
-import type { MySticker } from './core/types.js';
 import { $, ctx2d } from './core/util.js';
 import { ensureViewer, is3d, render3d, resize3d } from './editor3d.js';
 import { bindExport, downloads } from './exporter.js';
 import { bindCanvas } from './input.js';
 import { loadPhoto } from './photo.js';
 import { FONTS, renderTo } from './render.js';
+import { cleanStickers } from './sanitize.js';
 import { hooks, loadSample, loadState, readSavedState, readSavedStickers, req, rt, serialize, st } from './state.js';
 import { applyLanguage, bindUI, buildStickerThumbs, renderMyStickers, syncUI, toast } from './ui.js';
 
@@ -79,7 +79,7 @@ function setupDownloads(): void {
 function start(data: unknown): void {
   if (!loadState(data) && !loadState(readSavedState())) loadSample();
   const stickers = readSavedStickers();
-  rt.myStickers = Array.isArray(stickers) ? (stickers as MySticker[]) : [];
+  rt.myStickers = cleanStickers(stickers);
   if (st.mode === '3d' && !ensureViewer()) st.mode = '2d';
   bindUI(fit);
   bindCanvas(cv);

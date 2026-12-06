@@ -17,6 +17,8 @@ import type {
 import { DARK, PS, S, circ, ctx2d, mkC, type Pt } from './core/util.js';
 import { GARMENTS, PHOTO_DEF, PRODUCTS, garmentDef } from './garments/catalog.js';
 import type { PhotoSettings } from './photo.js';
+import { FONTS } from './fonts.js';
+import { cleanColors, cleanObjs, isColor, isImageURL } from './sanitize.js';
 
 export const STORAGE_KEY = 'dripdraft-v1';
 export const STICKER_KEY = 'dripdraft-stickers';
@@ -212,8 +214,8 @@ interface SavedState {
   colors?: Partial<Record<string, Record<string, string>>>;
   types?: Partial<Record<string, string>>;
   sizes?: Partial<Record<string, string>>;
-  photo?: Partial<PhotoSettings>;
-  views?: Record<string, { o?: Obj[]; p?: string | null }>;
+  photo?: Partial<Record<keyof PhotoSettings, unknown>>;
+  views?: Record<string, { o?: unknown; p?: unknown } | null>;
 }
 
 export function serialize(): SavedState {
@@ -267,7 +269,7 @@ const isSaved = (d: unknown): d is SavedState => !!d && typeof d === 'object' &&
 /** Applies saved data; returns false if there is nothing valid to load. */
 export function loadState(d: unknown): boolean {
   if (!isSaved(d)) return false;
-  for (const p of PRODUCT_IDS) st.colors[p] = { ...PRODUCTS[p].colors, ...(d.colors?.[p] ?? {}) };
+  for (const p of PRODUCT_IDS) st.colors[p] = cleanColors(d.colors?.[p], PRODUCTS[p].colors);
   for (const p of GARMENTS) {
     const t = d.types?.[p];
     if (t && PRODUCTS[p].types.includes(t)) st.types[p] = t;
@@ -276,18 +278,24 @@ export function loadState(d: unknown): boolean {
   }
   st.prod = d.prod && (PRODUCT_IDS as string[]).includes(d.prod) ? (d.prod as ProductId) : 'tee';
   st.side = d.side && PRODUCTS[st.prod].sides.includes(d.side) ? d.side : PRODUCTS[st.prod].sides[0];
-  st.color = typeof d.color === 'string' ? d.color : st.color;
-  st.size = typeof d.size === 'number' ? d.size : st.size;
+  st.color = isColor(d.color) ? d.color : st.color;
+  st.size = typeof d.size === 'number' && d.size >= 1 && d.size <= 200 ? d.size : st.size;
   st.brush = isBrush(d.brush) ? d.brush : 'round';
   st.showPrint = d.pa !== false;
   st.mode = d.mode === '3d' ? '3d' : '2d';
   if (d.lang === 'en' || d.lang === 'ru') st.lang = d.lang;
-  if (d.photo) Object.assign(st.photo, d.photo);
+  if (d.photo) {
+    const p = d.photo;
+    st.photo.src = isImageURL(p.src) ? p.src : null;
+    if (typeof p.tol === 'number' && p.tol >= 0 && p.tol <= 100) st.photo.tol = p.tol;
+    if (typeof p.cut === 'boolean') st.photo.cut = p.cut;
+    if (typeof p.shade === 'boolean') st.photo.shade = p.shade;
+  }
   for (const [k, x] of Object.entries(d.views ?? {})) {
     if (!VALID_VIEWS.has(k)) continue;
     const v = view(k);
-    v.objs = Array.isArray(x.o) ? x.o : [];
-    setPaint(v, x.p ?? null);
+    v.objs = cleanObjs(x?.o, Object.keys(FONTS));
+    setPaint(v, isImageURL(x?.p) ? x.p : null);
     v.hist = [snapshot(v, k)];
   }
   return true;

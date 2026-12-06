@@ -1,0 +1,40 @@
+/* Self-hosted fonts (SIL Open Font License, see fonts/OFL-*.txt), subset to Latin and Cyrillic.
+   Served from this site, so no request goes to a third party. */
+@font-face {
+  font-family: Rubik;
+  src: url(../fonts/rubik.woff) format('woff');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Unbounded;
+  src: url(../fonts/unbounded.woff) format('woff');
+  font-weight: 700 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Russo One';
+  src: url(../fonts/russo-one.woff) format('woff');
+  font-display: swap;
+}
+@font-face {
+  font-family: Caveat;
+  src: url(../fonts/caveat.woff) format('woff');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Pacifico;
+  src: url(../fonts/pacifico.woff) format('woff');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url(../fonts/press-start-2p.woff) format('woff');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Rubik Mono One';
+  src: url(../fonts/rubik-mono-one.woff) format('woff');
+  font-display: swap;
+}

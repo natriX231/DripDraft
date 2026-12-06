@@ -7,14 +7,9 @@ import { photo, tintLayer } from './photo.js';
 import { def, req, rt, st, view, viewKey } from './state.js';
 import { drawSticker } from './stickers.js';
 
-export const FONTS: Record<string, number> = {
-  Unbounded: 900,
-  'Russo One': 400,
-  Caveat: 700,
-  Pacifico: 400,
-  'Press Start 2P': 400,
-  'Rubik Mono One': 400,
-};
+import { FONTS } from './fonts.js';
+
+export { FONTS };
 
 const images = new Map<string, HTMLImageElement>();
 export function getImage(src: string): HTMLImageElement {

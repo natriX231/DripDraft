@@ -1,0 +1,4 @@
+Contact: https://github.com/natriX231/DripDraft/security/advisories/new
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: en, ru
+Policy: https://github.com/natriX231/DripDraft/blob/main/SECURITY.md

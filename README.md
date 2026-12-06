@@ -18,6 +18,7 @@ Written in TypeScript with no runtime dependencies: Canvas 2D for the editor and
 - **3D preview.** Rotate, zoom and paint directly on the model. Each garment has an optimized model (about 5–15 thousand triangles) with open neck, hem and cuffs, a real 3D hood and lofted sneakers, folds, baked shading and UVs that match the 2D views, ready to refine in Blender.
 - **Export.** A 1600×1600 image for social media and a print-ready file of the print area (transparent PNG, up to 2400 px) for print-on-demand services.
 - **Comfort.** Undo and redo, autosave in the browser, keyboard shortcuts, mobile layout, English and Russian interface.
+- **Private and locked down.** No accounts, cookies or trackers; fonts are self-hosted, so the page talks to no other site. A strict Content-Security-Policy, validated uploads and saved data, and a pinned, least-privilege build pipeline. See [docs/security.md](docs/security.md).
 
 | 3D preview | Nine brush types |
 |---|---|
@@ -35,7 +36,7 @@ Written in TypeScript with no runtime dependencies: Canvas 2D for the editor and
 ## Project structure
 
 ```
-public/            static files: index.html, css/style.css
+public/            static files: index.html, css/, self-hosted fonts/, _headers, .well-known/security.txt
 src/
   main.ts          entry point: wiring, restore, render loop
   state.ts         editor state, undo history, persistence, sample design
@@ -49,13 +50,15 @@ src/
   photo.ts         "My photo" mode
   exporter.ts      export dialog and downloads
   i18n.ts          English and Russian strings
+  sanitize.ts      validation of saved and loaded designs
+  fonts.ts         fonts available for text
   editor3d.ts      bridge between the editor and the 3D viewer
   garments/        catalog and the tee, hoodie and sneaker models
   view3d/          WebGL viewer, GLB loader, runtime mesh fallback, matrix helpers
 public/models/     GLB garment models loaded by the 3D view
 scripts/           zero-dependency build and dev server
 tools/models/      model builder (Python), outline export, Blender helper, UV templates
-docs/              screenshots and the Blender guide
+docs/              screenshots, the Blender guide and the security notes
 ```
 
 ## Development
@@ -75,7 +78,8 @@ Every push to `main` is type-checked, built and deployed to GitHub Pages by `.gi
 
 ## Roadmap
 
-- Accounts, shareable design links and a public gallery.
+- Accounts, cloud saves, shareable design links and a public gallery.
+- Admin panel and premium features (see the backend rules in [docs/security.md](docs/security.md)).
 - Ordering through a print-on-demand API (Printful or Printify).
 - A shared, moderated sticker library.
 - Hand-refined Blender versions of the garment models (cloth folds, fitted shapes).

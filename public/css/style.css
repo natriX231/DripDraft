@@ -738,3 +738,20 @@ input[type='range'] {
   border-radius: 12px;
   font-size: 15px;
 }
+
+/* small spacing helpers (no inline styles: the CSP forbids them) */
+.mt-6 {
+  margin-top: 6px;
+}
+.mt-8 {
+  margin-top: 8px;
+}
+.mt-10 {
+  margin-top: 10px;
+}
+.mb-10 {
+  margin-bottom: 10px;
+}
+.center-y {
+  align-items: center;
+}

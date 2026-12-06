@@ -187,8 +187,9 @@ const en: Dict = {
     'My photo mode is for trying an idea on your own item before customizing it by hand. Printing is available for T-shirts, hoodies and sneakers.',
   'item.full': '{prod}, {type}, size {size}',
 
-  'toast.notImage': 'Please choose an image file: PNG, JPG or WebP.',
+  'toast.notImage': 'Please choose an image file: PNG, JPG, WebP or GIF.',
   'toast.decode': 'This image could not be opened.',
+  'toast.tooBig': 'This image is too large. Use a file under 20 MB and 12,000 px on a side.',
   'toast.autosaveFull': 'Autosave did not fit in browser storage. Save an image via Export.',
   'toast.stickerFull': 'The sticker did not fit in browser storage. Delete a few old ones.',
   'toast.cutEmpty': 'Nothing was left after removing the background. Try again without "Remove background".',
@@ -386,8 +387,9 @@ const ru: Dict = {
     'Режим «Своё фото» нужен, чтобы примерить идею на своей вещи и потом сделать кастом руками. Заказать печать можно для футболок, худи и кроссовок.',
   'item.full': '{prod}, модель «{type}», размер {size}',
 
-  'toast.notImage': 'Нужен файл-картинка: PNG, JPG или WebP.',
+  'toast.notImage': 'Нужен файл-картинка: PNG, JPG, WebP или GIF.',
   'toast.decode': 'Не удалось открыть эту картинку.',
+  'toast.tooBig': 'Картинка слишком большая. Нужен файл до 20 МБ и до 12 000 px по стороне.',
   'toast.autosaveFull': 'Автосохранение не влезло в память браузера. Сохрани картинку через «Экспорт».',
   'toast.stickerFull': 'Наклейка не влезла в память браузера. Удали пару старых.',
   'toast.cutEmpty': 'После вырезания ничего не осталось. Попробуй без «Убрать фон».',

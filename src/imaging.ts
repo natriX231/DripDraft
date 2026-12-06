@@ -2,21 +2,41 @@
 import { TAU, ctx2d, mkC } from './core/util.js';
 
 export class ImageError extends Error {
-  constructor(readonly reason: 'not-image' | 'decode') {
+  constructor(readonly reason: 'not-image' | 'too-big' | 'decode') {
     super(reason);
   }
 }
 
+/** Raster formats only. SVG is refused: it can contain scripts and references to other sites. */
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** Guards against "decompression bombs": tiny files that decode into gigantic bitmaps. */
+const MAX_PIXELS = 40_000_000;
+const MAX_SIDE = 12_000;
+
+/**
+ * Reads an uploaded image. Callers always redraw it into a canvas and re-encode it, which also
+ * drops metadata such as the GPS position of a phone photo.
+ */
 export function readImage(file: File | undefined | null): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith('image/')) {
+    if (!file || !IMAGE_TYPES.includes(file.type)) {
       reject(new ImageError('not-image'));
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      reject(new ImageError('too-big'));
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       const im = new Image();
-      im.onload = () => resolve(im);
+      im.onload = () => {
+        const { naturalWidth: w, naturalHeight: h } = im;
+        if (!w || !h) reject(new ImageError('decode'));
+        else if (w * h > MAX_PIXELS || Math.max(w, h) > MAX_SIDE) reject(new ImageError('too-big'));
+        else resolve(im);
+      };
       im.onerror = () => reject(new ImageError('decode'));
       im.src = String(reader.result);
     };
