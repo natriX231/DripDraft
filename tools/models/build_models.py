@@ -452,17 +452,17 @@ class Piece:
     faces: np.ndarray
     nor: np.ndarray
     ao: np.ndarray
-    tex_y: np.ndarray | None = None  # editor y to sample the texture at, if not the vertex's own
+    tex: np.ndarray | None = None  # editor (x, y) to sample the texture at, if not the vertex's own
 
     def compact(self) -> "Piece":
         keep = np.unique(self.faces)
         local = -np.ones(len(self.pos), int)
         local[keep] = np.arange(len(keep))
-        ty = None if self.tex_y is None else self.tex_y[keep]
-        return Piece(self.pos[keep], local[self.faces], self.nor[keep], self.ao[keep], ty)
+        tex = None if self.tex is None else self.tex[keep]
+        return Piece(self.pos[keep], local[self.faces], self.nor[keep], self.ao[keep], tex)
 
     def subset(self, mask: np.ndarray) -> "Piece":
-        return Piece(self.pos, self.faces[mask], self.nor, self.ao, self.tex_y).compact()
+        return Piece(self.pos, self.faces[mask], self.nor, self.ao, self.tex).compact()
 
 
 def to_model(p: np.ndarray) -> np.ndarray:
@@ -564,11 +564,11 @@ def assemble(pieces: list[Piece]) -> list[dict]:
             groups[True].append(b)
     prims = []
     for back in (False, True):
-        pos, nor, ao, idx, ty, base = [], [], [], [], [], 0
+        pos, nor, ao, idx, tex, base = [], [], [], [], [], 0
         for pc in groups[back]:
             if not len(pc.faces):
                 continue
-            ty.append((500 - pc.pos[:, 1] * 500) if pc.tex_y is None else pc.tex_y)
+            tex.append(from_model(pc.pos)[:, :2] if pc.tex is None else pc.tex)
             pos.append(pc.pos)
             nor.append(pc.nor)
             ao.append(pc.ao)
@@ -576,7 +576,8 @@ def assemble(pieces: list[Piece]) -> list[dict]:
             base += len(pc.pos)
         P = np.concatenate(pos)
         # glTF convention: v points down the image, so v = y / 1000 = (1 - Y) / 2
-        uv = np.stack([(1 - P[:, 0]) / 2 if back else (P[:, 0] + 1) / 2, np.concatenate(ty) / S], 1)
+        T = np.concatenate(tex) / S
+        uv = np.stack([1 - T[:, 0] if back else T[:, 0], T[:, 1]], 1)
         A = np.concatenate(ao)
         prims.append(
             {
@@ -594,17 +595,34 @@ def assemble(pieces: list[Piece]) -> list[dict]:
 # ---------------------------------------------------------------- hood
 
 
-def hood_pieces() -> list[Piece]:
-    """A hood worn up: an asymmetric ellipsoid shell with a face opening, a peak and a rolled rim."""
-    c = np.array([500.0, 205.0, 0.0])
-    rx, ry, rzf, rzb = 168.0, 102.0, 104.0, 150.0
-    segs, rings = 84, 30
+def nearest_inside(mask: np.ndarray, inset: float = 3.0):
+    """Maps editor points to the closest point at least `inset` units inside the mask."""
+    core = ndimage.distance_transform_edt(mask) > inset * K
+    _, (iy, ix) = ndimage.distance_transform_edt(~core, return_indices=True)
+
+    def lookup(p: np.ndarray) -> np.ndarray:
+        cx = np.clip((p[:, 0] * K).astype(int), 0, RES - 1)
+        cy = np.clip((p[:, 1] * K).astype(int), 0, RES - 1)
+        inside = core[cy, cx]
+        snapped = np.stack([(ix[cy, cx] + 0.5) / K, (iy[cy, cx] + 0.5) / K], 1)
+        return np.where(inside[:, None], p[:, :2], snapped)
+
+    return lookup
+
+
+def hood_pieces(front_hood: str, back_hood: str) -> list[Piece]:
+    """A hood worn up: a tall ellipsoid shell around the head with a vertical face opening,
+    a peak at the crown, the chin part lying on the chest, a drape over the back and a rolled rim."""
+    c = np.array([500.0, 170.0, 0.0])
+    rx, ry, rzf, rzb = 160.0, 148.0, 112.0, 168.0
+    segs, rings = 88, 32
     s = np.linspace(0, 2 * np.pi, segs, endpoint=False)
-    ex, ey = 500 + 97 * np.cos(s), 222 + 71 * np.sin(s)
+    # face opening: a vertical oval, as in the 2D view, lifted onto the front of the shell
+    ex, ey = 500 + 72 * np.cos(s), 178 + 100 * np.sin(s)
     ez = rzf * np.sqrt(np.clip(1 - ((ex - c[0]) / rx) ** 2 - ((ey - c[1]) / ry) ** 2, 0.02, 1))
     edge = np.stack([ex, ey, ez], 1)
-    pole = c + np.array([0, -14, -rzb])
-    t = (np.arange(rings + 1) / rings) ** 1.3
+    pole = c + np.array([0, -10, -rzb])
+    t = (np.arange(rings + 1) / rings) ** 1.25
 
     def project(L: np.ndarray) -> np.ndarray:
         q = L - c
@@ -616,24 +634,30 @@ def hood_pieces() -> list[Piece]:
     P = project(L)
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     radial = normalize(P - c)
-    # peak at the top back, a little droop at the lower back, flare onto the shoulders
-    peak = smoothstep(-10, -120, z) * smoothstep(230, 110, y)
-    y = y - 18 * peak
-    z = z - 22 * peak
+    # the crown rises into a soft peak at the back
+    peak = smoothstep(-20, -130, z) * smoothstep(150, 30, y)
+    y = y - 14 * peak
+    z = z - 24 * peak
+    # the chin part comes forward and lies on the chest, where the drawstrings come out
+    chin = smoothstep(215, 295, y) * smoothstep(-10, 60, z)
+    z = z + 38 * chin
     # the lower back lies on the shoulders instead of ending in a round ball
-    drape = smoothstep(-30, -110, z) * smoothstep(200, 300, y)
-    y = y + 40 * drape
-    z = z + 12 * drape
-    x = 500 + (x - 500) * (1 + 0.2 * smoothstep(235, 300, y))
+    drape = smoothstep(-30, -120, z) * smoothstep(190, 300, y)
+    y = y + 30 * drape
+    z = z + 14 * drape
+    # the base widens onto the shoulders
+    x = 500 + (x - 500) * (1 + 0.32 * smoothstep(215, 305, y))
     P = np.stack([x, y, z], -1)
-    # soft folds radiating from the opening, and the centre seam at the back
-    fold = 4.5 * np.sin(5 * s[None, :] + 0.8)[..., None] * np.sin(np.pi * np.clip(t, 0, 1))[:, None, None]
+    # soft folds radiating from the opening, and the centre seam over the crown
+    # (they fade out before the crown, so no star forms where the grid closes at the back)
+    fade = np.sin(np.pi * np.clip(t / 0.8, 0, 1)) * (1 - smoothstep(0.5, 0.8, t))
+    fold = 4.0 * np.sin(5 * s[None, :] + 0.8)[..., None] * fade[:, None, None]
     seam = 2.5 * np.exp(-(((x - 500) / 7) ** 2))[..., None] * (z < -20)[..., None]
     P = P + radial * (fold + seam)
 
     pos = P.reshape(-1, 3)
     faces = grid_faces(rings + 1, segs, wrap=True)
-    ao = np.clip(1 - 0.32 * smoothstep(250, 305, pos[:, 1]), 0.62, 1)
+    ao = np.clip(1 - 0.3 * smoothstep(265, 320, pos[:, 1]), 0.64, 1)
     shell = piece_from_grid(pos, faces, ao, lambda q: np.broadcast_to(c, q.shape))
     pole_ring = np.arange(rings * segs, (rings + 1) * segs)
     shell.nor[pole_ring] = normalize(shell.nor[pole_ring].mean(0))
@@ -642,6 +666,12 @@ def hood_pieces() -> list[Piece]:
     rim_line = P[0] - radial[0] * 5
     rp, rf = tube(rim_line, 9, 10)
     rim = piece_from_grid(rp, rf, np.ones(len(rp)), nearest_on(rim_line))
+
+    # sample the hood's own colours even where the 3D shape reaches past the 2D outline
+    front_tex, back_tex = nearest_inside(rasterize([front_hood])), nearest_inside(rasterize([back_hood]))
+    for piece, editor in ((shell, pos), (rim, rp)):
+        facing_front = piece.nor[:, 2] >= 0
+        piece.tex = np.where(facing_front[:, None], front_tex(editor), back_tex(editor))
     return [shell, rim]
 
 
@@ -710,7 +740,7 @@ def shoe_pieces(paths: list[str], throat_x: float) -> list[Piece]:
 
     upper = piece_from_grid(pos, faces, ao_up, axis)
     # below the rounded toe the side view shows background: sample the upper's own colours there
-    upper.tex_y = np.minimum(pos[:, 1], at(up_bot, pos[:, 0]) - 3)
+    upper.tex = np.stack([pos[:, 0], np.minimum(pos[:, 1], at(up_bot, pos[:, 0]) - 3)], 1)
     # closed stations: the two top vertices coincide, give them one normal
     top_l = np.arange(N) * (2 * M + 2) + M
     top_r = top_l + 1
@@ -919,7 +949,7 @@ def model_pieces(name: str, info: dict) -> list[Piece]:
     front.side, back.side = False, True
     pieces = [front, back]
     if opening.get("hood"):
-        pieces += hood_pieces()
+        pieces += hood_pieces(info["sides"]["front"][1], info["sides"]["back"][1])
     return pieces
 
 

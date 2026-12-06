@@ -68,6 +68,13 @@ void main(){
   gl_FragColor = vec4(0.0, 0.0, 0.0, a);
 }`;
 
+/** A model on the GPU; `cy` is the vertical centre of its bounding box, which the camera orbits. */
+interface GpuModel {
+  sides: GpuMesh[];
+  floor: WebGLBuffer | null;
+  cy: number;
+}
+
 interface GpuMesh {
   data: SideMesh;
   pos: WebGLBuffer;
@@ -89,8 +96,8 @@ export class Viewer {
   };
   private readonly textures: WebGLTexture[];
   private readonly shadowProg: WebGLProgram;
-  private readonly meshes = new Map<string, { sides: GpuMesh[]; floor: WebGLBuffer | null }>();
-  private current: { sides: GpuMesh[]; floor: WebGLBuffer | null } | null = null;
+  private readonly meshes = new Map<string, GpuModel>();
+  private current: GpuModel | null = null;
   private readonly cam = { yaw: 0.45, pitch: 0.12, dist: 3.1, fov: (35 * Math.PI) / 180 };
   private anim = 0;
 
@@ -172,7 +179,18 @@ export class Viewer {
     let m = this.meshes.get(key);
     if (!m) {
       const data = build();
-      m = { sides: data.map((d) => this.upload(d)), floor: floor ? this.floorQuad(data[0]) : null };
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      for (const d of data)
+        for (let i = 1; i < d.pos.length; i += 3) {
+          y0 = Math.min(y0, d.pos[i]);
+          y1 = Math.max(y1, d.pos[i]);
+        }
+      m = {
+        sides: data.map((d) => this.upload(d)),
+        floor: floor ? this.floorQuad(data[0]) : null,
+        cy: Number.isFinite(y0) ? (y0 + y1) / 2 : 0,
+      };
       this.meshes.set(key, m);
     }
     this.current = m;
@@ -261,7 +279,7 @@ export class Viewer {
     const r = rotation(cam.yaw, cam.pitch);
     const mvp = multiply(
       perspective(cam.fov, this.canvas.width / this.canvas.height, 0.1, 20),
-      multiply(translation(0, 0, -cam.dist), toMat4(r)),
+      multiply(multiply(translation(0, 0, -cam.dist), toMat4(r)), translation(0, -this.current.cy, 0)),
     );
     if (this.current.floor) {
       gl.useProgram(this.shadowProg);
@@ -318,6 +336,7 @@ export class Viewer {
     const t = Math.tan(cam.fov / 2);
     const r = rotation(cam.yaw, cam.pitch);
     const o = applyTranspose(r, [0, 0, cam.dist]);
+    o[1] += this.current.cy;
     const d = applyTranspose(r, [nx * t * (rc.width / rc.height), ny * t, -1]);
     let best: Hit | null = null;
     let bestT = Infinity;
