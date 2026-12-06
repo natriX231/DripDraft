@@ -3,13 +3,15 @@ name: Build and deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # pull requests (including Dependabot's) are built and checked, but never deployed
+  pull_request:
   workflow_dispatch:
 
 # Nothing by default; each job asks only for what it needs.
 permissions: {}
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,6 +38,7 @@ jobs:
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pages: write
