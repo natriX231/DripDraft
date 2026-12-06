@@ -91,9 +91,11 @@ button {
   background: var(--acc);
   color: #fff;
   font:
-    700 13px/1 Rubik,
+    700 11px/1 Rubik,
     sans-serif;
-  padding: 5px 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 4px 6px;
   border-radius: 4px;
   transform: rotate(-4deg);
 }

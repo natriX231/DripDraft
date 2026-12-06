@@ -4,7 +4,7 @@ import { $$ } from './core/util.js';
 type Dict = Record<string, string>;
 
 const en: Dict = {
-  'app.tag': 'prototype',
+  'app.tag': 'beta',
   'aria.lang': 'Language',
   'aria.item': 'Item',
   'aria.side': 'Side',
@@ -203,7 +203,7 @@ const en: Dict = {
 };
 
 const ru: Dict = {
-  'app.tag': 'прототип',
+  'app.tag': 'бета',
   'aria.lang': 'Язык',
   'aria.item': 'Вещь',
   'aria.side': 'Сторона',
