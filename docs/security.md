@@ -29,7 +29,7 @@ These are switches only the repository owner can flip:
 
 1. **Two-factor authentication** on the GitHub account (a passkey or an authenticator app). Whoever controls the account controls the site.
 2. **Settings → Code security:** turn on Dependabot alerts, Secret scanning with Push protection, CodeQL (Default setup) and Private vulnerability reporting.
-3. **Settings → Branches → Add rule for `main`:** block force pushes and deletion, require the "build" check to pass.
+3. **Settings → Rules → Rulesets → New branch ruleset** for the default branch, enforcement Active: turn on "Restrict deletions" and "Block force pushes". Leave "Require status checks to pass", "Require a pull request" and "Require signed commits" off: changes are pushed straight to `main`, and those rules would block that.
 4. **Settings → Actions → General:** Workflow permissions "Read repository contents and packages permissions"; leave "Allow GitHub Actions to create and approve pull requests" off.
 
 ## When the site moves to its own domain
