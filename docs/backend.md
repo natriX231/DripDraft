@@ -60,7 +60,8 @@ so the last admin cannot be locked out by mistake.
    password manager, Free plan. Data access: keep **Enable Data API** on, turn on **Enable RLS on new tables
    automatically** (a safety net), leave **Grant API access to new tables automatically** off (the migration
    grants exactly what is needed). Postgres type: the default Postgres.
-3. **SQL Editor → New query:** paste `supabase/migrations/20261206000000_init.sql` and run it.
+3. **SQL Editor → New query:** run each file of `supabase/migrations` once, in order of their names. A migration
+   that has already run is never run again ("relation already exists" means it has); later changes come as new files.
    (With the Supabase CLI: `supabase link` then `supabase db push`.)
 4. **Authentication → Sign In / Providers:** keep Email on (magic link) with email confirmation.
    Google sign-in can be added later; it needs an OAuth client from Google Cloud.
