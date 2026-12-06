@@ -57,7 +57,9 @@ so the last admin cannot be locked out by mistake.
 
 1. Create an account at supabase.com and turn on two-factor authentication for it.
 2. **New project:** name `dripdraft`, region **Central EU (Frankfurt)**, a strong database password from a
-   password manager, Free plan.
+   password manager, Free plan. Data access: keep **Enable Data API** on, turn on **Enable RLS on new tables
+   automatically** (a safety net), leave **Grant API access to new tables automatically** off (the migration
+   grants exactly what is needed). Postgres type: the default Postgres.
 3. **SQL Editor → New query:** paste `supabase/migrations/20261206000000_init.sql` and run it.
    (With the Supabase CLI: `supabase link` then `supabase db push`.)
 4. **Authentication → Sign In / Providers:** keep Email on (magic link) with email confirmation.

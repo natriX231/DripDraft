@@ -10,6 +10,10 @@
 --   * Public reads (gallery, share links) go through functions that return only public fields.
 --   * Security-definer functions use an empty search_path and fully qualified names.
 
+-- Works whether or not the project grants API access to new tables automatically: every grant the
+-- API roles need is given explicitly below, and everything else is revoked.
+grant usage on schema public to anon, authenticated, service_role;
+
 -- ---------------------------------------------------------------- helpers
 
 create or replace function public.new_slug() returns text
@@ -511,6 +515,12 @@ grant execute on function
   public.admin_moderate_design(uuid, text), public.admin_moderate_sticker(uuid, text),
   public.admin_set_order_status(uuid, text, text), public.admin_stats()
 to authenticated;
+
+-- the service role (the secret key, used only by server code such as the payment webhook) bypasses
+-- Row Level Security but still needs table and function grants
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
 
 -- ---------------------------------------------------------------- storage
 

@@ -7,10 +7,8 @@ create role authenticated nologin;
 create role service_role nologin bypassrls;
 grant anon, authenticated, service_role to current_user;
 
-grant usage on schema public to anon, authenticated, service_role;
--- Supabase grants everything on new tables by default; the migration must take it back
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+-- No default grants here: run.py tests both project settings ("Grant API access to new tables
+-- automatically" off, and on via AUTO_GRANTS below).
 
 create schema auth;
 create table auth.users (

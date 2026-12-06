@@ -30,6 +30,14 @@ ADMIN = "00000000-0000-4000-8000-0000000000ad"
 ANON, SERVICE, SUPER = "anon", "service", "super"
 
 
+# the "Grant API access to new tables automatically" project setting
+AUTO_GRANTS = """
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+"""
+
+
 class Db:
     def __init__(self) -> None:
         self.dir = Path(tempfile.mkdtemp(prefix="dripdraft-db-"))
@@ -94,16 +102,20 @@ def main() -> int:
     if not PG_BIN:
         print("PostgreSQL binaries not found (looked in /usr/lib/postgresql/*/bin)")
         return 2
-    db = Db()
-    try:
-        for f in [ROOT / "supabase/tests/shim.sql", *sorted((ROOT / "supabase/migrations").glob("*.sql"))]:
-            r = db.psql(f.read_text())
-            if r.returncode:
-                print(f"{f.name} failed to apply:\n{r.stderr}")
-                return 1
-        run_checks(db)
-    finally:
-        db.stop()
+    for auto_grants in (False, True):
+        print(f"project setting \"grant API access to new tables automatically\": {'on' if auto_grants else 'off'}")
+        db = Db()
+        try:
+            scripts = [(ROOT / "supabase/tests/shim.sql").read_text()] + ([AUTO_GRANTS] if auto_grants else [])
+            scripts += [f.read_text() for f in sorted((ROOT / "supabase/migrations").glob("*.sql"))]
+            for sql in scripts:
+                r = db.psql(sql)
+                if r.returncode:
+                    print(f"setup failed:\n{r.stderr}")
+                    return 1
+            run_checks(db)
+        finally:
+            db.stop()
     print(f"\n{passed} passed, {len(failed)} failed")
     return 1 if failed else 0
 
